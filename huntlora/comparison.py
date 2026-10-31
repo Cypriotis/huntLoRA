@@ -104,24 +104,44 @@ def _validate_coverage(runs: list[dict], predictions: list[list[dict]], ids: lis
 def compare_runs(baseline_run: str | Path, finetuned_run: str | Path, *,
                  records_path: str | Path, family_metadata_path: str | Path,
                  catalog_path: str | Path, output_dir: str | Path,
-                 bootstrap_seed: int = BOOTSTRAP_SEED, bootstrap_replicates: int = BOOTSTRAP_REPLICATES) -> dict:
+                 bootstrap_seed: int = BOOTSTRAP_SEED, bootstrap_replicates: int = BOOTSTRAP_REPLICATES,
+                 freeze_manifest: str | Path | None = None, experiment_id: str | None = None,
+                 dataset_root: str | Path | None = None) -> dict:
     """Recompute saved predictions and write a fresh paired comparison directory."""
     try:
         return _compare_runs(baseline_run, finetuned_run, records_path=records_path,
             family_metadata_path=family_metadata_path, catalog_path=catalog_path, output_dir=output_dir,
-            bootstrap_seed=bootstrap_seed, bootstrap_replicates=bootstrap_replicates)
+            bootstrap_seed=bootstrap_seed, bootstrap_replicates=bootstrap_replicates,
+            freeze_manifest=freeze_manifest, experiment_id=experiment_id, dataset_root=dataset_root)
     except (KeyError, TypeError, AttributeError, IndexError) as exc:
         raise ValueError(f'invalid comparison artifact: missing or malformed field {exc}') from exc
 
 
 def _compare_runs(baseline_run, finetuned_run, *, records_path, family_metadata_path,
-                  catalog_path, output_dir, bootstrap_seed, bootstrap_replicates) -> dict:
+                  catalog_path, output_dir, bootstrap_seed, bootstrap_replicates,
+                  freeze_manifest, experiment_id, dataset_root) -> dict:
+    from .test_access import guard_comparison_paths
+    runs = [_read(Path(root) / 'run.json') for root in (baseline_run, finetuned_run)]
+    for run in runs:
+        run['source_kind']
+        run['provenance']
+    if runs[0]['provenance'] != runs[1]['provenance']:
+        raise ValueError('incompatible paired split provenance')
+    for run, root in zip(runs, (baseline_run, finetuned_run)):
+        run['_artifact_root'] = str(Path(root).resolve())
+    official = guard_comparison_paths(Path(records_path), runs, freeze_manifest, experiment_id,
+                                      bootstrap_seed, bootstrap_replicates, dataset_root)
+    if official:
+        frozen = _read(Path(freeze_manifest))
+        for actual, expected in ((catalog_path, Path(frozen['dataset']['root']) / 'configs/tools.json'),
+                                  (family_metadata_path, Path(frozen['dataset']['root']) / 'data/label_rationales.jsonl')):
+            if Path(actual).resolve() != expected.resolve():
+                raise ValueError('frozen comparison catalog/membership artifact path differs')
     catalog = _read(Path(catalog_path))
     source_records = sorted(_read(Path(records_path)), key=lambda r: r['incident']['incident_id'])
     records = {r['incident']['incident_id']: r for r in source_records}
     if not records or len(records) != len(source_records):
         raise ValueError('frozen records require nonempty unique incident coverage')
-    runs = [_read(Path(root) / 'run.json') for root in (baseline_run, finetuned_run)]
     predictions = [_read(Path(root) / 'predictions.jsonl') for root in (baseline_run, finetuned_run)]
     _validate_coverage(runs, predictions, sorted(records))
     checks = _validate_settings(runs, predictions, source_records, catalog, Path(catalog_path), Path(records_path))

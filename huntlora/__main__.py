@@ -39,6 +39,8 @@ def main() -> int:
     comparison.add_argument('--families', type=Path, required=True, help='Frozen label-rationale JSONL with family membership')
     comparison.add_argument('--catalog', type=Path, default=Path('examples/tools.json'))
     comparison.add_argument('--output', type=Path, required=True)
+    comparison.add_argument('--freeze-manifest', type=Path)
+    comparison.add_argument('--experiment-id')
     args = parser.parse_args()
     try:
         if args.command == 'compare':
@@ -49,7 +51,9 @@ def main() -> int:
                 raise ValueError('comparison output must be a fresh directory inside ignored artifacts/')
             result = compare_runs(project / args.baseline, project / args.finetuned,
                 records_path=project / args.records, family_metadata_path=project / args.families,
-                catalog_path=project / args.catalog, output_dir=output)
+                catalog_path=project / args.catalog, output_dir=output,
+                freeze_manifest=project / args.freeze_manifest if args.freeze_manifest else None,
+                experiment_id=args.experiment_id)
             print(json.dumps(result, indent=2))
             return 0
         if args.command == 'validate':
@@ -67,6 +71,8 @@ def main() -> int:
                 local_files_only=args.local_files_only)
             print(json.dumps(result, indent=2))
             return 0
+        if args.command == 'inspect' and args.split == 'test':
+            raise ValueError('held-out inspection is unavailable through the development CLI')
         report = audit_dataset(args.project_root, args.dataset)
         result = report
         if args.command == 'inspect':

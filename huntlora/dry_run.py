@@ -36,13 +36,22 @@ class ControlledSource:
 
 def run_evaluation(records: list[dict], catalog: list[dict], tokenizer, source, output_dir: str | Path,
                    *, provenance: dict, max_input_tokens: int = 4096,
-                   restart_from: str | Path | None = None) -> dict:
+                   restart_from: str | Path | None = None,
+                   freeze_manifest: str | Path | None = None, experiment_id: str | None = None,
+                   records_path: str | Path | None = None, dataset_root: str | Path | None = None) -> dict:
     """Run once; persist every prediction and keep infrastructure errors separate."""
     if not records:
         raise ValueError('dry-run requires at least one incident')
     records = sorted(deepcopy(records), key=lambda r: r['incident']['incident_id'])
     catalog = deepcopy(catalog)
     provenance = deepcopy(provenance)
+    from .test_access import guard_evaluation
+    if dataset_root is not None and not isinstance(source, ControlledSource):
+        from .test_access import DATASET
+        if Path(dataset_root).resolve() != DATASET.resolve():
+            raise ValueError('real inference requires the protected experiment dataset; fixture roots are controlled-output only')
+    official_test = guard_evaluation(records, catalog, tokenizer, source, provenance, max_input_tokens,
+                                     freeze_manifest, experiment_id, records_path, dataset_root)
     catalog_sha256 = provenance.get('audit', {}).get('catalog_sha256', _identity(catalog))
     source_metadata = deepcopy(source.metadata)
     configuration = dict(model_id=MODEL_ID, model_revision=MODEL_REVISION,
@@ -60,14 +69,26 @@ def run_evaluation(records: list[dict], catalog: list[dict], tokenizer, source, 
         if previous['status'] not in ('failed', 'running') or previous['configuration_id'] != configuration_id:
             raise ValueError('restart requires an incomplete attempt with identical configuration and records')
     output = Path(output_dir)
+    official_attempt = None
+    if official_test:
+        assert freeze_manifest is not None
+        from .attempts import begin_attempt
+        official_attempt = begin_attempt(freeze_manifest, source.metadata['model_arm'], output,
+                                         configuration_id, restart_from=restart_from)
     output.mkdir(parents=True, exist_ok=False)
     report = dict(status='running', source_kind=source.kind, model_id=MODEL_ID, model_revision=MODEL_REVISION,
+                  evidence_kind='controlled_fixture' if isinstance(source, ControlledSource) else 'model',
                   source=source_metadata, provenance=provenance, run_id=output.name,
                   configuration=configuration, configuration_id=configuration_id,
                   started_at_utc=datetime.now(timezone.utc).isoformat(), completed_at_utc=None,
                   restart_of=previous['run_id'] if previous else None,
                   attempted_records=0, completed_records=0,
                   selected_incident_ids=[r['incident']['incident_id'] for r in records])
+    if official_test:
+        assert freeze_manifest is not None
+        from .pilot import file_checksum
+        report.update(experiment_id=experiment_id, freeze_sha256=file_checksum(Path(freeze_manifest)),
+                      official_attempt=str(official_attempt))
     manifest = output / 'run.json'
     manifest.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     completed = 0
@@ -115,8 +136,14 @@ def run_evaluation(records: list[dict], catalog: list[dict], tokenizer, source, 
                       error_type=type(exc).__name__, error=str(exc),
                       failed_at_utc=datetime.now(timezone.utc).isoformat())
         manifest.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+        if official_attempt is not None:
+            from .attempts import finish_attempt
+            finish_attempt(official_attempt, 'failed')
         raise
     manifest.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+    if official_attempt is not None:
+        from .attempts import finish_attempt
+        finish_attempt(official_attempt, 'completed')
     return report
 
 

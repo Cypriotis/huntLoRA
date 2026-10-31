@@ -22,6 +22,7 @@ def runtime_versions() -> dict:
 
 class FunctionGemmaSource:
     kind = 'pretrained_model'
+    adapter_path: str | None = None
 
     def __init__(self, model, tokenizer, *, max_new_tokens: int):
         self.model = model
@@ -124,6 +125,7 @@ def load_model_source(tokenizer, cache_dir: str | Path, *, device: str = 'cuda',
                            'authentication, and requirements-inference.txt. No inference completed.') from exc
     model.eval()
     source = FunctionGemmaSource(model, tokenizer, max_new_tokens=max_new_tokens)
+    source.adapter_path = str(adapter) if adapter_path is not None else None
     source.metadata.update(model_arm='adapter' if adapter_path is not None else 'base',
                            adapter_sha256=adapter_identity)
     if adapter_path is not None:

@@ -223,6 +223,9 @@ class ComparisonTests(unittest.TestCase):
     def test_model_manifest_contract_checks_decoding_adapter_and_latency_conditions(self):
         # Simulated external model manifests over controlled outputs, never model results.
         self.runs([GOOD] * 10, [GOOD] * 10)
+        (self.root / 'data').mkdir()
+        (self.root / 'data/train.jsonl').write_bytes(b'')
+        (self.root / 'data/validation.jsonl').write_bytes(self.records_path.read_bytes())
         from huntlora.dry_run import _identity
         import hashlib
         hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in
@@ -259,7 +262,7 @@ class ComparisonTests(unittest.TestCase):
                 row['configuration_id'] = run['configuration_id']
             predictions.write_text(''.join(json.dumps(r) + '\n' for r in rows))
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'adapter|decoding'):
-                self.compare()
+                self.compare(dataset_root=self.root)
         run = json.loads(original)
         run['source']['device_name'] = 'different fixture GPU'
         run['configuration']['source']['device_name'] = 'different fixture GPU'
@@ -268,7 +271,7 @@ class ComparisonTests(unittest.TestCase):
         for row in rows:
             row['configuration_id'] = run['configuration_id']
         predictions.write_text(''.join(json.dumps(r) + '\n' for r in rows))
-        result = self.compare()
+        result = self.compare(dataset_root=self.root)
         self.assertFalse(result['latency']['controlled_comparison'])
         self.assertEqual(result['total_incidents'], 10)
 

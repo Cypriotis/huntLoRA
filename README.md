@@ -480,4 +480,76 @@ assumed. Variations are dependent observations, and text similarity cannot
 exclude semantic resemblance. Strong performance on this dataset would not
 establish real-world threat-hunting competence.
 
+## Experiment freeze and held-out guards (Issue #7)
+
+The protocol lock reuses the bounded pilot configuration, integer-count selection
+rule, original checkpoint hashes, historical corpus audit, and Issue #5 metrics.
+It does not require validation improvement over the original model.
+
+Verify prerequisites without inference:
+
+```powershell
+.venv/Scripts/python.exe -m huntlora.freeze check-pilot --pilot artifacts/bounded_pilot/pilot-v1-001
+```
+
+Commit the final guard implementation before creating an official freeze:
+
+```powershell
+.venv/Scripts/python.exe -m huntlora.freeze create --pilot artifacts/bounded_pilot/pilot-v1-001 --output artifacts/experiment_freeze/freeze-v1-001
+.venv/Scripts/python.exe -m huntlora.freeze verify --manifest artifacts/experiment_freeze/freeze-v1-001/freeze_manifest.json
+```
+
+`verify` is read-only and returns a nonzero exit status for BLOCKED. It checks
+schema, manifest and evidence hashes, dataset/split provenance, selected adapter,
+selection rule, software, inference settings, and committed implementation.
+The historical audit supplies test identity; test assets are hashed as opaque
+bytes, never parsed during freeze creation or verification. Reports contain no
+held-out calls or rationales. A missing prerequisite produces a BLOCKED report
+without inventing a lock. Choose a new directory/experiment identity after any
+failed or completed freeze; existing directories are never overwritten.
+
+The four lock artifacts are `freeze_manifest.json`, `freeze_integrity.json`,
+`selection_verification.json`, and `readiness_report.md`. Canonical UTF-8 JSON
+and SHA-256 detect local changes. Exclusive directory creation prevents overwrite;
+the integrity marker is written last, so interrupted creation stays invalid.
+These unsigned files establish auditability, not tamper-proof authenticity.
+Source commits and generated artifacts remain separate to avoid a circular SHA.
+
+The shared `run_evaluation` API checks model records against protected training
+and validation content, rather than trusting a caller's split string. A held-out
+request needs `freeze_manifest`, `experiment_id`, and the exact frozen
+`records_path`, plus `provenance={'split': 'test', 'audit': <frozen audit>}`.
+Preflight verifies both untouched-base and selected-adapter conditions with
+identical template, tokenizer, tool catalog, generation, precision, device,
+measurement, parser and scoring settings. It then requires the entire frozen
+test corpus in the established order. Fixture-only alternate corpus roots are
+available for controlled-output tests, and cannot redirect real inference.
+The development `validate` and `dry-run` commands check historical corpus hashes
+without parsing held-out incidents; test inspection is disabled in `inspect`.
+
+Saved held-out comparisons also require `--freeze-manifest` and `--experiment-id`.
+They check both arms against the same lock and official attempt ledger before
+opening predictions or test records. Family-bootstrap settings are frozen.
+Issue #7 adds no paired-test execution command; Issue #8 remains separate.
+
+Official attempts are recorded outside the immutable lock under
+`artifacts/experiment_freeze/test_attempts/<experiment>/<arm>/`. Every attempt
+has an exclusive identity and an appended terminal outcome. Malformed outputs
+remain scored failures without repair or retry. Infrastructure failures retain
+partial diagnostics; an explicit `restart_from` must name the latest incomplete
+whole attempt with identical configuration. Interrupted predecessors remain
+incomplete, predictions are never combined, and a completed arm cannot rerun.
+A settings change requires a new protocol and disclosure of test exposure.
+Incomplete/unregistered arms cannot produce an official paired comparison.
+Direct Python edits or manual modification of unsigned artifacts remain outside
+this discipline; supported CLI/API paths fail closed.
+
+Fixture verification:
+
+```powershell
+.venv/Scripts/python.exe -m unittest discover -s tests -p test_freeze.py -v
+.venv/Scripts/python.exe -m unittest discover -s tests -v
+.venv/Scripts/python.exe -m mypy huntlora --ignore-missing-imports
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for changes and data-quality reports.

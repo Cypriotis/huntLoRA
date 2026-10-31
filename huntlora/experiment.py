@@ -2,7 +2,8 @@
 import json
 from pathlib import Path
 
-from .corpus import _read, audit_dataset
+from .corpus import _read
+from .test_access import development_audit
 from .dry_run import ControlledSource, run_dry_run
 from .native import MODEL_ID, MODEL_REVISION, load_tokenizer
 from .runtime import load_model_source, runtime_versions
@@ -34,7 +35,7 @@ def training_dry_run(project_root: str | Path, dataset_path: str | Path, output_
             raise ValueError('source must be explicitly fixture or model')
         if type(max_input_tokens) is not int or max_input_tokens < 1:
             raise ValueError('max_input_tokens must be positive')
-        audit = audit_dataset(project, dataset_path)
+        audit = development_audit(project, project / dataset_path)
         root = Path(audit.pop('dataset_root'))
         catalog = _read(root / 'configs/tools.json')
         rows = sorted(_read(root / 'data/train.jsonl'), key=lambda r: r['incident']['incident_id'])
@@ -75,7 +76,7 @@ def validation_run(project_root: str | Path, dataset_path: str | Path, output_di
     try:
         if type(max_input_tokens) is not int or max_input_tokens < 1:
             raise ValueError('max_input_tokens must be positive')
-        audit = audit_dataset(project, dataset_path)
+        audit = development_audit(project, project / dataset_path)
         root = Path(audit.pop('dataset_root'))
         catalog = _read(root / 'configs/tools.json')
         records = _read(root / 'data/validation.jsonl')
