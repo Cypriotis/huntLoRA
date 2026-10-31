@@ -115,7 +115,7 @@ class CheckpointWorkflowTests(unittest.TestCase):
             source.metadata = dict(actual_model_inference=True,
                 adapter_sha256=hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest())
             run_evaluation(records, fixture.catalog, tokenizer, source, directory/'validation',
-                           provenance=dict(split='validation'))
+                           provenance=dict(split='validation'), dataset_root=fixture.root)
             from huntlora.pilot import checkpoint_result
             self.results.append(checkpoint_result(self.plan, directory))
 
