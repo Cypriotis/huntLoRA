@@ -1,0 +1,38 @@
+# Existing local work: keep the full dataset and its infrastructure private/local.
+/security-incident-dataset/
+/security_tool_selection_codex_prompt.md
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.codex/
+.aws/
+.ssh/
+*.pem
+*.key
+
+# Python environments and generated caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Model artifacts and experiment outputs
+/models/
+/checkpoints/
+/outputs/
+/runs/
+*.safetensors
+*.ckpt
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
