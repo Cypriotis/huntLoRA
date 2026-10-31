@@ -241,6 +241,21 @@ class FrozenFixture(unittest.TestCase):
                          catalog_path='missing', family_metadata_path='missing', output_dir=self.root / 'comparison')
         self.assertFalse((self.root / 'comparison').exists())
 
+    def test_misleading_fixture_split_does_not_allow_known_heldout_file_or_copy(self):
+        from huntlora.comparison import compare_runs
+        for arm in ('base', 'tuned'):
+            folder = self.root / arm
+            folder.mkdir()
+            (folder / 'run.json').write_text(json.dumps({'source_kind': 'controlled_fixture',
+                'evidence_kind': 'controlled_fixture', 'provenance': {'split': 'validation'}}))
+        copied = self.root / 'renamed.jsonl'
+        copied.write_bytes((self.dataset / 'data/test.jsonl').read_bytes())
+        for records_path in (self.dataset / 'data/test.jsonl', copied):
+            with self.subTest(path=records_path), self.assertRaisesRegex(ValueError, 'freeze'):
+                compare_runs(self.root / 'base', self.root / 'tuned', records_path=records_path,
+                    catalog_path='missing', family_metadata_path='missing', output_dir=self.root / 'comparison',
+                    dataset_root=self.dataset)
+
     def test_verify_cli_missing_manifest_is_read_only_and_blocked(self):
         project = Path(__file__).resolve().parents[1]
         result = subprocess.run([__import__('sys').executable, '-m', 'huntlora.freeze', 'verify', '--manifest',

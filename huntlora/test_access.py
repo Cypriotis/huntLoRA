@@ -91,10 +91,19 @@ def guard_comparison_paths(records_path: Path, runs: list[dict], freeze_manifest
     if dataset is not None and not all(r.get('evidence_kind') == 'controlled_fixture' for r in runs):
         if Path(dataset).resolve() != DATASET.resolve():
             raise ValueError('alternative dataset roots require controlled fixture evidence')
-    dataset = Path(dataset) if dataset is not None else DATASET
+    fixture_dataset = Path(dataset) if dataset is not None else None
+    dataset = fixture_dataset if fixture_dataset is not None else DATASET
+    heldout = dataset / 'data/test.jsonl'
+    heldout_hash = None
+    if fixture_dataset is not None and heldout.is_file():
+        heldout_hash = file_checksum(heldout)
+    elif (PROJECT / 'artifacts/baseline/validation/untouched-base-v1-001/run.json').is_file():
+        baseline = read_json(PROJECT / 'artifacts/baseline/validation/untouched-base-v1-001/run.json')
+        heldout_hash = baseline['provenance']['audit']['source_sha256']['data/test.jsonl']
+    known_test = records_path.resolve() == heldout.resolve() or (heldout_hash is not None and file_checksum(records_path) == heldout_hash)
     dataset_hashes = ({file_checksum(dataset / f'data/{split}.jsonl') for split in ('train', 'validation')}
                       if not fixtures else set())
-    official = (any(r.get('provenance', {}).get('split') == 'test' for r in runs)
+    official = (known_test or any(r.get('provenance', {}).get('split') == 'test' for r in runs)
                 or (not fixtures and file_checksum(records_path) not in dataset_hashes))
     if not official:
         if freeze_manifest is not None:
