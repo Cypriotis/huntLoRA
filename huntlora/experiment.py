@@ -9,6 +9,15 @@ from .runtime import load_model_source, runtime_versions
 from .dry_run import run_evaluation
 
 
+def _record_preflight_failure(output: Path, error: BaseException, **details) -> None:
+    """Leave existing failed/partial attempts intact when preflight cannot proceed."""
+    if not output.exists():
+        output.mkdir(parents=True)
+        report = dict(status='blocked', stage='preflight', model_id=MODEL_ID, model_revision=MODEL_REVISION,
+                      error_type=type(error).__name__, error=str(error), **details)
+        (output / 'run.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+
+
 def training_dry_run(project_root: str | Path, dataset_path: str | Path, output_dir: str | Path,
                      *, source_kind: str, responses_file: str | Path | None = None,
                      device: str = 'cuda', max_new_tokens: int = 128, max_input_tokens: int = 4096,
@@ -48,11 +57,7 @@ def training_dry_run(project_root: str | Path, dataset_path: str | Path, output_
             provenance={'audit': audit, 'selection': 'lowest training incident ID per canonical tool',
                         'split': 'train', 'packages': runtime_versions()})
     except (OSError, ValueError, RuntimeError, ImportError) as exc:
-        if not output.exists():
-            output.mkdir(parents=True)
-            (output / 'run.json').write_text(json.dumps(dict(status='blocked', stage='preflight',
-                model_id=MODEL_ID, model_revision=MODEL_REVISION, source_kind=source_kind,
-                error_type=type(exc).__name__, error=str(exc)), indent=2) + '\n', encoding='utf-8')
+        _record_preflight_failure(output, exc, source_kind=source_kind)
         raise
 
 
@@ -83,9 +88,5 @@ def validation_run(project_root: str | Path, dataset_path: str | Path, output_di
             provenance={'audit': audit, 'split': 'validation', 'selection': 'all 75 frozen validation incidents',
                         'ordering': 'ascending incident ID', 'packages': runtime_versions()})
     except (OSError, ValueError, RuntimeError, ImportError) as exc:
-        if not output.exists():
-            output.mkdir(parents=True)
-            (output / 'run.json').write_text(json.dumps(dict(status='blocked', stage='preflight',
-                split='validation', model_id=MODEL_ID, model_revision=MODEL_REVISION,
-                error_type=type(exc).__name__, error=str(exc)), indent=2) + '\n', encoding='utf-8')
+        _record_preflight_failure(output, exc, split='validation')
         raise
