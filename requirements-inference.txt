@@ -1,0 +1,9 @@
+# Windows CUDA runtime for Issue #2. The base corpus audit remains lightweight.
+--extra-index-url https://download.pytorch.org/whl/cu128
+-r requirements.txt
+torch==2.9.1+cu128
+transformers==4.57.3
+huggingface-hub==0.36.2
+tokenizers==0.22.2
+safetensors==0.8.0
+jinja2==3.1.6

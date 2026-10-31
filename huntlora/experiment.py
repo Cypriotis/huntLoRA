@@ -1,0 +1,55 @@
+"""Training-only diagnostic entry point; never a validation/test baseline."""
+import json
+from pathlib import Path
+
+from .corpus import _read, audit_dataset
+from .dry_run import ControlledSource, run_dry_run
+from .native import MODEL_ID, MODEL_REVISION, load_tokenizer
+from .runtime import load_model_source, runtime_versions
+
+
+def training_dry_run(project_root: str | Path, dataset_path: str | Path, output_dir: str | Path,
+                     *, source_kind: str, responses_file: str | Path | None = None,
+                     device: str = 'cuda', max_new_tokens: int = 128, max_input_tokens: int = 4096,
+                     local_files_only: bool = False) -> dict:
+    """Select the lowest training incident ID per canonical tool and run once."""
+    project = Path(project_root).resolve()
+    output = (project / output_dir).resolve()
+    if not output.is_relative_to(project / 'artifacts'):
+        raise ValueError('dry-run output must be inside the ignored project artifacts/ directory')
+    if output.exists():
+        raise FileExistsError('output already exists; use a new attempt directory')
+    try:
+        if source_kind not in ('fixture', 'model'):
+            raise ValueError('source must be explicitly fixture or model')
+        if type(max_input_tokens) is not int or max_input_tokens < 1:
+            raise ValueError('max_input_tokens must be positive')
+        audit = audit_dataset(project, dataset_path)
+        root = Path(audit.pop('dataset_root'))
+        catalog = _read(root / 'configs/tools.json')
+        rows = sorted(_read(root / 'data/train.jsonl'), key=lambda r: r['incident']['incident_id'])
+        selected = [next(r for r in rows if r['expected_tool_call']['tool'] == entry['function']['name'])
+                    for entry in catalog]
+        responses = None
+        if source_kind == 'fixture':
+            if responses_file is None:
+                raise ValueError('fixture source requires an explicit responses JSON file')
+            responses = _read(project / responses_file)
+            if not isinstance(responses, list) or len(responses) != len(selected) or not all(isinstance(r, str) for r in responses):
+                raise ValueError('fixture responses must contain exactly five raw output strings')
+        elif responses_file is not None:
+            raise ValueError('real-model execution cannot accept fixture responses')
+        tokenizer = load_tokenizer(project / '.cache/huggingface/hub', local_files_only=local_files_only)
+        source = (ControlledSource(responses, tokenizer) if responses is not None else
+                  load_model_source(tokenizer, project / '.cache/huggingface/hub', device=device,
+                                    max_new_tokens=max_new_tokens, local_files_only=local_files_only))
+        return run_dry_run(selected, catalog, tokenizer, source, output, max_input_tokens=max_input_tokens,
+            provenance={'audit': audit, 'selection': 'lowest training incident ID per canonical tool',
+                        'split': 'train', 'packages': runtime_versions()})
+    except (OSError, ValueError, RuntimeError, ImportError) as exc:
+        if not output.exists():
+            output.mkdir(parents=True)
+            (output / 'run.json').write_text(json.dumps(dict(status='blocked', stage='preflight',
+                model_id=MODEL_ID, model_revision=MODEL_REVISION, source_kind=source_kind,
+                error_type=type(exc).__name__, error=str(exc)), indent=2) + '\n', encoding='utf-8')
+        raise

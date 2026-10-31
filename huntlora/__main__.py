@@ -16,8 +16,24 @@ def main() -> int:
     inspect = commands.add_parser('inspect', help='Audit first, then print only permitted model input')
     inspect.add_argument('--split', choices=SPLITS, required=True)
     inspect.add_argument('--incident-id', required=True)
+    dry = commands.add_parser('dry-run', help='Run five training incidents through native formatting and scoring')
+    dry.add_argument('--source', choices=('fixture', 'model'), required=True)
+    dry.add_argument('--responses', type=Path)
+    dry.add_argument('--output', type=Path, required=True)
+    dry.add_argument('--device', choices=('cuda', 'cpu'), default='cuda')
+    dry.add_argument('--max-new-tokens', type=int, default=128)
+    dry.add_argument('--max-input-tokens', type=int, default=4096)
+    dry.add_argument('--local-files-only', action='store_true')
     args = parser.parse_args()
     try:
+        if args.command == 'dry-run':
+            from .experiment import training_dry_run
+            result = training_dry_run(args.project_root, args.dataset, args.output,
+                source_kind=args.source, responses_file=args.responses, device=args.device,
+                max_new_tokens=args.max_new_tokens, max_input_tokens=args.max_input_tokens,
+                local_files_only=args.local_files_only)
+            print(json.dumps(result, indent=2))
+            return 0
         report = audit_dataset(args.project_root, args.dataset)
         result = report
         if args.command == 'inspect':
@@ -29,8 +45,8 @@ def main() -> int:
             result = build_model_input(matches[0], _read(root / 'configs/tools.json'))
         print(json.dumps(result, indent=2))
         return 0
-    except ValueError as exc:
-        print(f'Corpus error: {exc}', file=sys.stderr)
+    except (ValueError, RuntimeError, OSError, ImportError) as exc:
+        print(f'Workflow error: {exc}', file=sys.stderr)
         return 1
 
 
