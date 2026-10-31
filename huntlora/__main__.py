@@ -1,0 +1,38 @@
+"""Read-only corpus audit and model-input inspection commands."""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+from .corpus import SPLITS, _read, audit_dataset, build_model_input
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--project-root', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--dataset', type=Path, default=Path('security-incident-dataset'))
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('audit', help='Verify the complete frozen corpus and print its audit')
+    inspect = commands.add_parser('inspect', help='Audit first, then print only permitted model input')
+    inspect.add_argument('--split', choices=SPLITS, required=True)
+    inspect.add_argument('--incident-id', required=True)
+    args = parser.parse_args()
+    try:
+        report = audit_dataset(args.project_root, args.dataset)
+        result = report
+        if args.command == 'inspect':
+            root = Path(report['dataset_root'])
+            rows = _read(root / f'data/{args.split}.jsonl')
+            matches = [r for r in rows if r['incident']['incident_id'] == args.incident_id]
+            if not matches:
+                raise ValueError(f'incident ID not found in requested split: {args.incident_id}')
+            result = build_model_input(matches[0], _read(root / 'configs/tools.json'))
+        print(json.dumps(result, indent=2))
+        return 0
+    except ValueError as exc:
+        print(f'Corpus error: {exc}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
