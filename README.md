@@ -6,13 +6,103 @@ investigation tool selection and argument construction** with FunctionGemma
 decisions on a small language model.
 
 This repository publishes documentation, a **five-record data preview**, and a
-read-only frozen-corpus audit and safe model-input inspection workflow. The
+read-only frozen-corpus audit, safe model-input inspection, and a bounded native
+FunctionGemma scored dry-run workflow. The
 complete dataset and its generation infrastructure remain local and excluded
-from Git. No inference, model training, model evaluation, or actual Windows
-investigation is implemented here.
+from Git. The dry-run supports controlled fixture outputs and an explicitly
+selected original-model diagnostic on five training records. LoRA training,
+validation/test baselines, paired evaluation, and actual Windows investigation
+are outside the implemented workflow.
 
-See [Corpus audit and input inspection](docs/corpus_audit.md) for setup, commands,
-public interfaces, and verification instructions.
+Project notes under `docs/` are local and ignored. The commands below describe
+the public workflow.
+
+## Corpus audit and native scored dry-run
+
+Use Python 3.11 or newer in a local environment. On Windows PowerShell:
+
+```powershell
+py -3.11 -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.txt
+.venv/Scripts/python.exe -m huntlora audit
+.venv/Scripts/python.exe -m huntlora inspect --split train --incident-id INC-001
+.venv/Scripts/python.exe -m unittest discover -s tests -v
+```
+
+The complete local dataset is required for the audit and CLI operations; unit
+tests use synthetic fixtures. Override its project-relative path with global
+`--project-root` and `--dataset` arguments before the subcommand. No preview
+fallback, label repair, split reassignment, or source mutation is performed.
+
+For the native workflow, install the pinned Windows CUDA runtime, obtain access
+on the [official model page](https://huggingface.co/google/functiongemma-270m-it),
+and authenticate locally. Model terms are never accepted automatically.
+
+```powershell
+.venv/Scripts/python.exe -m pip install -r requirements-inference.txt
+.venv/Scripts/hf.exe auth login
+.venv/Scripts/python.exe -m huntlora dry-run --source fixture --responses tests/fixtures/native_predictions.json --output artifacts/issue2-fixture
+.venv/Scripts/python.exe -m huntlora dry-run --source model --output artifacts/issue2-model
+```
+
+Both commands use the actual pinned native tokenizer/template. The fixture
+responses are independently authored test outputs, unrelated to selected
+incidents' labels; fixture scores are not model measurements. The real source
+loads unchanged, unquantized `google/functiongemma-270m-it` weights at revision
+`39eccb091651513a5dfb56892d3714c1b5b8276c`, with no adapter. Each command selects
+the lowest incident ID per preferred tool from the training split, in canonical
+tool order. This five-record diagnostic is not a validation or final-test score.
+
+CUDA with bfloat16 is the default. An unavailable device fails explicitly;
+`--device cpu` is an explicit alternative using float32, never an automatic
+fallback. Generation is greedy with seed 0, one beam, and `--max-new-tokens 128`
+by default. Inputs exceeding `--max-input-tokens 4096` or the model's context
+capacity fail without truncation. There are no prediction retries.
+The verified Windows path uses eager attention, a dynamic cache, disabled
+automatic compilation, and explicit greedy-generation overrides. Tokenizer
+loading resolves the pinned local snapshot and leaves its original regex intact;
+this avoids unrelated Mistral metadata/regex handling in Transformers 4.57.3.
+
+Every attempt needs a fresh directory inside ignored `artifacts/`. `run.json`
+distinguishes `blocked` preflight, `failed` infrastructure attempts, and completed
+runs. `predictions.jsonl` retains raw token IDs/text, prompt identities, reference
+calls outside the prompt, parsed calls, schema errors, independent match flags,
+token counts, and generation latency. Failed attempts retain partial output;
+restart in a new directory rather than resuming or merging attempts. Latency
+covers synchronized generation only, excludes loading/formatting/scoring, and
+includes first-call effects because no warmup is performed.
+
+The parser accepts one complete native function call plus native terminal
+framing. It preserves extracted arguments on schema failure; it never coerces
+PIDs, fills arguments, or selects a call from multiple outputs. Tool-choice,
+unconditional typed argument exact-match, schema validity, and complete-call
+match remain separate. Every record contributes to the denominator, including
+malformed predictions. Generation-budget exhaustion cannot earn complete-call
+credit.
+
+Inference uses only developer/user turns, allowlisted incident context, and
+unchanged available tool definitions in canonical order. Supervised rendering
+accepts an explicit separate target and adds exactly one native assistant call;
+it does not train a model. Formatting follows Google's
+[function-calling guide](https://ai.google.dev/gemma/docs/functiongemma/function-calling-with-hf)
+and [supervised conversation example](https://ai.google.dev/gemma/docs/functiongemma/finetuning-with-functiongemma).
+
+Unit workflow tests label their external tokenizer contract double explicitly;
+they do not establish actual native-format correctness. To run the integration
+checks after the pinned assets are cached:
+
+```powershell
+$env:HUNTLORA_NATIVE_TESTS = '1'
+.venv/Scripts/python.exe -m unittest discover -s tests -p test_native.py -v
+$env:HUNTLORA_MODEL_TESTS = '1'
+.venv/Scripts/python.exe -m unittest discover -s tests -p test_native.py -v
+```
+
+Actual asset and real-model integration checks are skipped by default, and
+explicitly enabled checks fail on unavailable assets. A blocked download is not
+a successful template check or model inference. Keep all prompts, predictions,
+and reports local; they can contain private dataset content. Mechanical checks
+and diagnostic scores do not establish semantic label correctness.
 
 ## What the data represent
 

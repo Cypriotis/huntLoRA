@@ -1,0 +1,7 @@
+[
+  "<start_function_call>call:get_process_tree{process_id:4520}<end_function_call>",
+  "<start_function_call>call:get_process_details{process_id:<escape>4520<escape>}<end_function_call>",
+  "<start_function_call>call:get_network_connections{process_id:9999}<end_function_call>",
+  "<start_function_call>call:get_windows_events{hostname:<escape>FIXTURE-HOST<escape>}<end_function_call>",
+  "No function call"
+]
