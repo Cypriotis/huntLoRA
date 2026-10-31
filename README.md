@@ -7,10 +7,10 @@ decisions on a small language model.
 
 This repository publishes documentation, a **five-record data preview**, and a
 read-only frozen-corpus audit, safe model-input inspection, and a bounded native
-FunctionGemma scored dry-run and validation workflow. The complete dataset and
+FunctionGemma scored dry-run, validation, and train-only LoRA smoke workflow. The complete dataset and
 its generation infrastructure remain local and excluded
 from Git. The dry-run supports controlled fixture outputs and an explicitly
-selected original-model diagnostic on five training records. LoRA training,
+selected original-model diagnostic on five training records. Full pilot training,
 paired evaluation, final-test inference, and actual Windows investigation
 are outside the implemented workflow. The untouched-base validation command
 evaluates the existing 75 validation incidents through that same runner.
@@ -244,6 +244,88 @@ can be reproduced from this preview alone.
 The full JSONL splits, 500 audit rationales, 100 family specifications, scripts,
 tests, policies, and validation report live under `security-incident-dataset/`,
 which is deliberately ignored. The original task prompt is also ignored.
+
+## Train-only LoRA learning and persistence smoke
+
+Install the training requirements after the inference setup above. Cache the
+pinned model/tokenizer first; smoke workers run offline and require existing
+model access and local files.
+
+```powershell
+.venv/Scripts/python.exe -m pip install -r requirements-training.txt
+.venv/Scripts/python.exe -m huntlora.training_smoke --output artifacts/training_smoke/smoke-001
+```
+
+This selects five existing training incidents, one per canonical tool, using
+selection seed 0. It reads training records and mechanical membership sidecars;
+it never opens validation/test incident files. The default configuration is
+rank 8, alpha 16, dropout 0, `q_proj` and `v_proj` (verified linear modules in
+the actual architecture), AdamW Torch, learning rate 0.0002, batch size 1,
+accumulation 1, maximum sequence length 1024, 10 optimizer steps, and seed 0.
+Base and adapter use unquantized CUDA BF16, with eager attention, no gradient
+checkpointing, and no compilation. There is no sweep or checkpoint selection.
+
+Optional `--config settings.json` accepts `SmokeConfig` field overrides;
+`--project-root`, `--dataset`, and `--cache-dir` select local paths. The bounded
+interface accepts 2–5 training incidents and 1–20 optimizer steps. Precision
+is CUDA BF16 or an explicitly declared CPU float32 diagnostic. Output must be
+inside ignored `artifacts/` and must not already exist. This is a reusable
+training primitive, with smoke scope enforced by this runner.
+
+Examples reuse the pinned native tokenizer, incident allowlist, canonical tool
+resolution and inference prompt. Exactly one existing preferred assistant call
+is appended as the supervised target. The pinned template lacks generation
+mask tags, so explicit labels ignore the entire prompt and padding (`-100`)
+and supervise the native assistant completion, including its terminal
+`<start_function_response>` stop token (ID 50). This marker comes from the
+native template; no tool execution or response message is added. Both text
+and token prefixes must match the inference prompt; overflow is rejected.
+The actual TRL batch is checked against those labels before optimization.
+
+The run records selected IDs, source/catalog/template hashes, input/target
+lengths, configuration, package versions, parameter counts, finite gradient
+checks, per-step loss/LR, duration, and peak CUDA allocated/reserved memory.
+Teacher-forced loss is target-token-weighted cross entropy on the same training
+subset in evaluation mode before and after optimization. It must decrease,
+at least one adapter tensor must change, and every frozen base fingerprint
+must remain identical. A lower loss establishes learning on these examples;
+it does not establish generalization or a held-out accuracy improvement.
+
+The training worker records greedy predictions and last-prompt-token logits,
+saves an adapter-only PEFT checkpoint bound to the original model revision,
+and exits. A separate Python process loads the original base plus saved
+adapter through the existing inference loader, without importing TRL/training.
+It requires exact adapter tensors/shapes/dtypes, an active unmerged adapter,
+identical generation settings and greedy token IDs, and finite logits within
+predeclared `atol=0.05`, `rtol=0.02` on one fixed training prompt. Both sets of
+predictions pass through the shared runner and parser. Tolerances accommodate
+BF16 arithmetic; cross-device/software determinism is not guaranteed.
+
+Artifacts include `run_manifest.json`, `training_metrics.json`,
+`training_log.jsonl`, `adapter/`, `before_save_logits.safetensors`, both scored
+prediction directories, `reload_verification.json`, worker console logs, and
+`report.md`. Failures retain their stage/category and partial evidence; no
+completed result is claimed after a failed training or reload check. These
+local artifacts can contain incident context and labels and remain ignored.
+Abruptly killed processes can leave an incomplete `running` manifest.
+
+Ordinary tests use tiny initialized architecture fixtures and real PEFT/TRL
+when training dependencies are installed. Real native masking and end-to-end
+training are separately opt-in; each full integration execution needs a new ID:
+
+```powershell
+$env:HUNTLORA_TRAINING_TESTS='1'
+.venv/Scripts/python.exe -m unittest discover -s tests -p test_training.py -v
+$env:HUNTLORA_LORA_TESTS='1'
+$env:HUNTLORA_LORA_RUN_ID='integration-001'
+.venv/Scripts/python.exe -m unittest discover -s tests -p test_training_smoke.py -v
+Remove-Item Env:HUNTLORA_LORA_TESTS
+```
+
+Training format and masking decisions follow the [Google fine-tuning guide](https://ai.google.dev/gemma/docs/functiongemma/finetuning-with-functiongemma),
+[pinned native template](https://huggingface.co/google/functiongemma-270m-it/blob/39eccb091651513a5dfb56892d3714c1b5b8276c/chat_template.jinja),
+[TRL 0.25.1](https://huggingface.co/docs/trl/v0.25.1/sft_trainer), and
+[PEFT 0.18.0 precision guidance](https://huggingface.co/docs/peft/v0.18.0/developer_guides/troubleshooting).
 
 ## Limitations
 
