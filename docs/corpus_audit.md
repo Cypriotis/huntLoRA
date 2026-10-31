@@ -43,6 +43,9 @@ canonical tool parameter schemas validate records and reference calls, including
 strict types, argument keys, and exact incident PID or hostname values. Labels,
 questions, justifications, and alternative rationales must agree with family
 metadata. The family source must match the manifest's recorded SHA-256.
+Catalog comparison preserves JSON value types and list order, ignoring whitespace
+and object-key order. Date-time validation requires the declared `jsonschema[format]`
+dependency; a missing date-time checker stops the audit explicitly.
 
 The report includes raw source SHA-256 checksums, a catalog checksum, counts,
 and schema/label-metadata status. The membership checksum hashes the UTF-8 compact

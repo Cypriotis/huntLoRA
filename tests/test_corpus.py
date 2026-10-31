@@ -317,6 +317,40 @@ class CorpusTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'alternative|metadata'):
             audit_dataset(self.project, 'frozen')
 
+    def test_reference_pid_requires_integer_type_without_float_coercion(self):
+        self.splits['train'][0]['expected_tool_call']['arguments']['process_id'] = 1234.0
+        self.write('data/train.jsonl', self.splits['train'])
+        with self.assertRaisesRegex(ValueError, 'arguments'):
+            audit_dataset(self.project, 'frozen')
+
+    def test_catalog_comparison_distinguishes_boolean_from_numeric_schema_values(self):
+        self.catalog[0]['function']['parameters']['properties']['process_id']['minimum'] = True
+        self.write('configs/tools.json', self.catalog)
+        with self.assertRaisesRegex(ValueError, 'catalog.*mismatch'):
+            audit_dataset(self.project, 'frozen')
+
+    def test_missing_datetime_validation_dependency_fails_explicitly(self):
+        # Fault injection at the external dependency boundary in a fresh process.
+        script = '''
+import importlib.abc
+import sys
+class MissingDatetimeDependency(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path, target=None):
+        if fullname == 'rfc3339_validator':
+            raise ImportError('simulated unavailable dependency')
+sys.meta_path.insert(0, MissingDatetimeDependency())
+from huntlora.corpus import audit_dataset
+try:
+    audit_dataset(sys.argv[1], 'frozen')
+except ValueError as exc:
+    print(exc)
+    sys.exit(1)
+'''
+        result = subprocess.run([sys.executable, '-c', script, str(self.project)],
+                                capture_output=True, text=True, cwd=PROJECT)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('date-time validation unavailable', result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

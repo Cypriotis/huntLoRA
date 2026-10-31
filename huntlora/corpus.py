@@ -63,14 +63,18 @@ def audit_dataset(project_root: str | Path, dataset_path: str | Path = 'security
 def _audit_dataset(project_root: str | Path, dataset_path: str | Path) -> dict:
     root = Path(project_root).resolve() / dataset_path
     catalog = _read(root / 'configs/tools.json')
-    if catalog != _read(Path(project_root) / 'examples/tools.json'):
+    published = _read(Path(project_root) / 'examples/tools.json')
+    if json.dumps(catalog, sort_keys=True) != json.dumps(published, sort_keys=True):
         raise ValueError('published/local catalog mismatch')
     schema = _read(root / 'configs/incident.schema.json')
     try:
         Draft202012Validator.check_schema(schema)
     except SchemaError as exc:
         raise ValueError('invalid incident schema') from exc
-    validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    formats = FormatChecker()
+    if 'date-time' not in formats.checkers:
+        raise ValueError('date-time validation unavailable; install requirements.txt with jsonschema[format]')
+    validator = Draft202012Validator(schema, format_checker=formats)
     parameters = {e['function']['name']: e['function']['parameters'] for e in catalog}
     rows = {split: _read(root / f'data/{split}.jsonl') for split in SPLITS}
     for split, expected in SPLITS.items():
@@ -91,7 +95,8 @@ def _audit_dataset(project_root: str | Path, dataset_path: str | Path) -> dict:
             except ValidationError as exc:
                 raise ValueError(f'{split}: invalid reference arguments') from exc
             expected_args = {key: record['incident'][key] for key in parameters[tool]['required']}
-            if target['arguments'] != expected_args:
+            if (target['arguments'] != expected_args
+                    or any(type(target['arguments'][key]) is not type(value) for key, value in expected_args.items())):
                 raise ValueError(f'{split}: reference arguments do not match incident')
     audit = _read(root / 'data/label_rationales.jsonl')
     membership = {r['incident_id']: r for r in audit}
