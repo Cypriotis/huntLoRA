@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "model_id": "google/functiongemma-270m-it",
+  "model_revision": "39eccb091651513a5dfb56892d3714c1b5b8276c",
+  "tokenizer_revision": "39eccb091651513a5dfb56892d3714c1b5b8276c",
+  "train_split": "train",
+  "validation_split": "validation",
+  "seed": 0,
+  "epochs": 3,
+  "candidates": [
+    {
+      "id": "A",
+      "rank": 8,
+      "learning_rate": 0.0001
+    },
+    {
+      "id": "B",
+      "rank": 8,
+      "learning_rate": 0.0002
+    },
+    {
+      "id": "C",
+      "rank": 16,
+      "learning_rate": 0.0001
+    }
+  ],
+  "training": {
+    "dropout": 0.0,
+    "target_modules": [
+      "q_proj",
+      "v_proj"
+    ],
+    "batch_size": 1,
+    "gradient_accumulation": 1,
+    "max_length": 1024,
+    "seed": 0,
+    "optimizer": "adamw_torch",
+    "device": "cuda",
+    "precision": "bf16",
+    "logits_atol": 0.05,
+    "logits_rtol": 0.02
+  },
+  "alpha_policy": "2 * rank",
+  "optimizer_policy": {
+    "scheduler": "constant",
+    "weight_decay": 0.0,
+    "warmup_steps": 0,
+    "adam_beta1": 0.9,
+    "adam_beta2": 0.999,
+    "adam_epsilon": 1e-08,
+    "max_grad_norm": 1.0,
+    "packing": false,
+    "gradient_checkpointing": false
+  },
+  "validation": {
+    "schedule": "every completed epoch",
+    "records": 75,
+    "max_input_tokens": 4096,
+    "max_new_tokens": 128,
+    "device": "cuda",
+    "decoding": "shared deterministic greedy runner"
+  },
+  "retention": "retain every epoch adapter and all attempts; no overwrite or resume",
+  "failure_policy": "stop on first infrastructure failure; no selection unless all candidates complete",
+  "selection": [
+    "highest validation complete_call_match / 75",
+    "fewest cumulative optimizer steps",
+    "fewest trainable parameters",
+    "fixed candidate order"
+  ]
+}
