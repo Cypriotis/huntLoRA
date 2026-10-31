@@ -151,7 +151,7 @@ def run_training_smoke(project_root: str | Path, dataset_path: str | Path, outpu
             f"Adapter saved in adapter/. Fresh process {reload['reload_pid']} matches process {reload['training_pid']}: "
             f"exact adapter tensors and greedy token IDs; maximum logit difference {reload['max_absolute_logit_difference']}, "
             f"atol={reload['logits_atol']}, rtol={reload['logits_rtol']}.\n\n"
-            "No validation/test examples or performance inspected. This establishes training and persistence on five training "
+            "No validation/test examples or performance inspected. This establishes training and persistence on selected training "
             "examples; generalization remains unmeasured. Configuration, provenance, versions, per-step losses and memory "
             "are in run_manifest.json and training_metrics.json. GPU floating-point behavior may differ across hardware/software.\n")
         (root / 'report.md').write_text(report, encoding='utf-8')

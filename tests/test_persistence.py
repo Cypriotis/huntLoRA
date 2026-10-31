@@ -1,11 +1,14 @@
 """Persistence comparison rejects missing, nonfinite, or changed evidence."""
 import unittest
+import importlib.util
 import tempfile
 from copy import deepcopy
 from pathlib import Path
 
 
+@unittest.skipUnless(importlib.util.find_spec('torch'), 'optional PyTorch unavailable')
 class PersistenceTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec('peft'), 'optional pinned PEFT unavailable')
     def test_real_peft_adapter_only_save_and_load_preserves_tensors_and_base_binding(self):
         from transformers import AutoModelForCausalLM, Gemma3TextConfig
         from peft import PeftModel
