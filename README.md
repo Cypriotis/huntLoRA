@@ -294,7 +294,8 @@ it does not establish generalization or a held-out accuracy improvement.
 The training worker records greedy predictions and last-prompt-token logits,
 saves an adapter-only PEFT checkpoint bound to the original model revision,
 and exits. A separate Python process loads the original base plus saved
-adapter through the existing inference loader, without importing TRL/training.
+adapter through the existing inference loader, without importing TRL or the
+optimizer/trainer module.
 It requires exact adapter tensors/shapes/dtypes, an active unmerged adapter,
 identical generation settings and greedy token IDs, and finite logits within
 predeclared `atol=0.05`, `rtol=0.02` on one fixed training prompt. Both sets of
