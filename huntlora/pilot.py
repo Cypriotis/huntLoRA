@@ -100,8 +100,12 @@ def select_checkpoint(plan: dict, results: list[dict]) -> dict:
         actual.append((row['configuration_id'], row['epoch']))
     if set(actual) != expected or len(actual) != len(expected):
         raise ValueError('every declared candidate epoch must complete exactly once before selection')
-    return deepcopy(min(results, key=lambda r: (-r['correct'], r['optimizer_steps'],
-                         r['trainable_parameters'], order[r['configuration_id']])))
+    return deepcopy(min(results, key=lambda r: selection_key(plan, r)))
+
+
+def selection_key(plan: dict, row: dict) -> tuple:
+    order = [c['id'] for c in plan['candidates']]
+    return (-row['correct'], row['optimizer_steps'], row['trainable_parameters'], order.index(row['configuration_id']))
 
 
 def load_pilot_data(project: Path, dataset: Path, baseline: dict) -> dict:
@@ -339,9 +343,9 @@ def evaluate_checkpoint(root: Path, target: str, *, reload: bool = False) -> Non
 def export_selected_adapter(plan: dict, results: list[dict], destination: Path) -> dict:
     """Copy only the verified winning checkpoint; never substitute the latest epoch."""
     winner = select_checkpoint(plan, results)
-    verified = checkpoint_result(plan, Path(winner['checkpoint']))
-    if verified != winner:
-        raise ValueError('selection evidence changed before export')
+    for result in results:
+        if checkpoint_result(plan, Path(result['checkpoint'])) != result:
+            raise ValueError('selection evidence changed before export')
     shutil.copytree(Path(winner['checkpoint'])/'adapter', destination)
     if adapter_hashes(destination) != winner['adapter_sha256']:
         raise ValueError('selected adapter copy differs from winning checkpoint')
@@ -409,11 +413,9 @@ def run_pilot(root: Path) -> dict:
                                       for e in range(1, plan['epochs']+1))
             write_json(root/'experiment_manifest.json', manifest)
         winner = export_selected_adapter(plan, manifest['results'], root/'selected_adapter')
-        order = {c['id']: i for i, c in enumerate(plan['candidates'])}
-        ranked = sorted(manifest['results'], key=lambda r: (-r['correct'], r['optimizer_steps'],
-            r['trainable_parameters'], order[r['configuration_id']]))
+        ranked = sorted(manifest['results'], key=lambda r: selection_key(plan, r))
         decision = dict(winner=winner, ranked_candidates=[dict(configuration_id=r['configuration_id'], epoch=r['epoch'],
-            selection_key=[-r['correct'], r['optimizer_steps'], r['trainable_parameters'], order[r['configuration_id']]])
+            selection_key=list(selection_key(plan, r)))
             for r in ranked], rule=plan['selection'], experiment_sha256=configuration_checksum(plan))
         write_json(root/'selection_summary.json', decision)
         manifest['selection'] = winner

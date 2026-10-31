@@ -135,11 +135,74 @@ class CheckpointWorkflowTests(unittest.TestCase):
         write_json(path, run)
         with self.assertRaises(ValueError):
             export_selected_adapter(self.plan, self.results, self.root/'selected_adapter')
+
         run['status'] = 'completed'
         write_json(path, run)
         (self.root/'epoch_1/adapter/adapter_model.safetensors').write_bytes(b'changed')
         with self.assertRaises(ValueError):
             export_selected_adapter(self.plan, self.results, self.root/'selected_adapter')
+
+    def test_missing_losing_checkpoint_invalidates_full_candidate_comparison(self):
+        from huntlora.pilot import export_selected_adapter
+        (self.root/'epoch_2/adapter/adapter_model.safetensors').unlink()
+        with self.assertRaises((OSError, ValueError)):
+            export_selected_adapter(self.plan, self.results, self.root/'selected_adapter')
+
+    def test_test_split_evidence_cannot_qualify_at_public_export_boundary(self):
+        from huntlora.pilot import export_selected_adapter, read_json, write_json
+        path = self.root/'epoch_2/validation/run.json'
+        run = read_json(path)
+        run['provenance']['split'] = 'test'
+        write_json(path, run)
+        with self.assertRaises(ValueError):
+            export_selected_adapter(self.plan, self.results, self.root/'selected_adapter')
+
+    def test_orchestrator_runs_fixed_order_and_preserves_completed_evidence_on_worker_failure(self):
+        from huntlora.pilot import (run_pilot, read_json, write_json, configuration_checksum,
+                                   experiment_settings, adapter_hashes)
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        import shutil
+        self.plan['candidates'] = experiment_settings()['candidates']
+        self.plan.update(project_root=str(self.root.parents[1]), prerequisites_sha256={},
+                         implementation_sha256={}, dependencies={}, source_sha256={})
+        write_json(self.root/'experiment_config.json', self.plan)
+        write_json(self.root/'experiment_manifest.json', dict(status='frozen', results=[],
+            configuration_sha256=configuration_checksum(self.plan)))
+        attempts = []
+
+        def external_process(command, **kwargs):
+            # Only the OS process boundary is stubbed; real orchestration, persisted
+            # checkpoints, shared evaluation outputs, integrity checks and selection run.
+            target = command[-1]
+            attempts.append(target)
+            if target == 'C':
+                return SimpleNamespace(returncode=1)
+            directory = self.root/'configurations'/target
+            directory.mkdir(parents=True)
+            candidate = next(c for c in self.plan['candidates'] if c['id'] == target)
+            for epoch in (1, 2):
+                destination = directory/f'epoch_{epoch}'
+                shutil.copytree(self.root/f'epoch_{epoch}', destination)
+                record = read_json(destination/'checkpoint.json')
+                record.update(configuration_id=target, experiment_sha256=configuration_checksum(self.plan))
+                config = read_json(destination/'adapter/adapter_config.json')
+                config.update(r=candidate['rank'], lora_alpha=2*candidate['rank'])
+                write_json(destination/'adapter/adapter_config.json', config)
+                record['adapter_sha256'] = adapter_hashes(destination/'adapter')
+                write_json(destination/'checkpoint.json', record)
+            write_json(directory/'run_manifest.json', dict(status='completed'))
+            return SimpleNamespace(returncode=0)
+
+        with patch('subprocess.run', side_effect=external_process):
+            with self.assertRaises(RuntimeError):
+                run_pilot(self.root)
+        manifest = read_json(self.root/'experiment_manifest.json')
+        self.assertEqual(attempts, ['A', 'B', 'C'])
+        self.assertEqual((manifest['status'], manifest['attempted_configurations'],
+                          manifest['completed_configurations']), ('failed', 3, 2))
+        self.assertEqual(len(manifest['results']), 4)
+        self.assertFalse((self.root/'selected_adapter').exists())
 
 
 @unittest.skipUnless(importlib.util.find_spec('trl'), 'pinned training dependencies unavailable')
