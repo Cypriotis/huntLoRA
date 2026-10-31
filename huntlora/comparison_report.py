@@ -8,12 +8,13 @@ LABELS = ('Tool choice', 'Unconditional arguments', 'Call validity', 'Complete-c
 
 def error_flags(row: dict) -> dict:
     """Independent flags may overlap; they are not paired outcome categories."""
-    return dict(wrong_tool=row['call'] is not None and not row['tool_choice_match'],
+    call_error = row['call_error']
+    return dict(wrong_tool=row['call'] is not None and row['call']['tool'] != row['expected_tool_call']['tool'],
                 wrong_arguments=row['call'] is not None and not row['argument_exact_match'],
-                invalid_function_call=not row['schema_valid'], schema_violation=row['error'] == 'schema_invalid',
+                invalid_function_call=not row['schema_valid'], schema_violation=call_error == 'schema_invalid',
                 malformed=row['parse_error'] is not None, missing_call=row['parse_error'] == 'no_call',
-                multiple_calls=row['parse_error'] == 'multiple_calls', unsupported_tool=row['error'] == 'unknown_tool',
-                unavailable_tool=row['error'] == 'unavailable_tool', output_truncation=row['error'] == 'generation_truncated')
+                multiple_calls=row['parse_error'] == 'multiple_calls', unsupported_tool=call_error == 'unknown_tool',
+                unavailable_tool=call_error == 'unavailable_tool', output_truncation=row['error'] == 'generation_truncated')
 
 
 def render_comparison(result: dict, paired: list[dict], uncertainty: dict) -> str:

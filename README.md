@@ -7,11 +7,12 @@ decisions on a small language model.
 
 This repository publishes documentation, a **five-record data preview**, and a
 read-only frozen-corpus audit, safe model-input inspection, and a bounded native
-FunctionGemma scored dry-run, validation, and train-only LoRA smoke workflow. The complete dataset and
+FunctionGemma scored dry-run, validation, train-only LoRA smoke, and offline paired
+comparison workflow. The complete dataset and
 its generation infrastructure remain local and excluded
 from Git. The dry-run supports controlled fixture outputs and an explicitly
 selected original-model diagnostic on five training records. Full pilot training,
-paired evaluation, final-test inference, and actual Windows investigation
+final-test inference, and actual Windows investigation
 are outside the implemented workflow. The untouched-base validation command
 evaluates the existing 75 validation incidents through that same runner.
 

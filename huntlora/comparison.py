@@ -40,7 +40,7 @@ def _validate_settings(runs: list[dict], predictions: list[list[dict]], records:
             raise ValueError('run provenance differs from configuration')
         if config['catalog_sha256'] not in (_sha(catalog_path), _identity(catalog)):
             raise ValueError('canonical catalog checksum mismatch')
-        for name in ('corpus.py', 'native.py', 'calls.py', 'dry_run.py', 'metrics.py'):
+        for name in ('corpus.py', 'native.py', 'runtime.py', 'calls.py', 'dry_run.py', 'metrics.py', 'experiment.py'):
             if config['implementation_sha256'].get(name) != _sha(Path(__file__).parent / name):
                 raise ValueError(f'incompatible scoring/prompt implementation: {name}')
         if not fixture:
@@ -141,6 +141,7 @@ def _compare_runs(baseline_run, finetuned_run, *, records_path, family_metadata_
         for row in rows:
             record = records[row['incident_id']]
             score = score_prediction(row['raw_text'], record['expected_tool_call'], catalog, record['available_tools'])
+            score['call_error'] = score['error']
             if row['truncated'] or not row['generation_complete']:
                 score.update(error='generation_truncated', tool_choice_match=False, complete_call_match=False)
             arm[row['incident_id']] = {**row, **score}
@@ -183,10 +184,16 @@ def _compare_runs(baseline_run, finetuned_run, *, records_path, family_metadata_
                         else 'Latency reported separately; no controlled speed comparison because hardware/timing is missing or incompatible.'),
         **{name: dict(environment=env, **metric['latency_seconds'])
            for name, env, metric in zip(('baseline', 'finetuned'), environments, metrics)})
-    output = Path(output_dir)
-    output.mkdir(parents=True, exist_ok=False)
-    (output / 'comparison.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
-    (output / 'paired_outcomes.jsonl').write_text(''.join(json.dumps(p) + '\n' for p in paired), encoding='utf-8')
-    (output / 'uncertainty.json').write_text(json.dumps(uncertainty, indent=2) + '\n', encoding='utf-8')
-    (output / 'comparison.md').write_text(render_comparison(result, paired, uncertainty), encoding='utf-8')
+    _write_artifacts(Path(output_dir), result, paired, uncertainty)
     return result
+
+
+def _write_artifacts(output: Path, result: dict, paired: list[dict], uncertainty: dict) -> None:
+    # Render before creating a directory so malformed reports cannot look official.
+    artifacts = {'comparison.json': json.dumps(result, indent=2) + '\n',
+                 'paired_outcomes.jsonl': ''.join(json.dumps(p) + '\n' for p in paired),
+                 'uncertainty.json': json.dumps(uncertainty, indent=2) + '\n',
+                 'comparison.md': render_comparison(result, paired, uncertainty)}
+    output.mkdir(parents=True, exist_ok=False)
+    for name, text in artifacts.items():
+        (output / name).write_text(text, encoding='utf-8')

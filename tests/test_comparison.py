@@ -271,3 +271,37 @@ class ComparisonTests(unittest.TestCase):
         result = self.compare()
         self.assertFalse(result['latency']['controlled_comparison'])
         self.assertEqual(result['total_incidents'], 10)
+
+    def test_truncation_does_not_hide_independent_call_failures_or_invent_wrong_tools(self):
+        invalid = GOOD.replace('4520', '<escape>4520<escape>')
+        unknown = GOOD.replace('get_process_tree', 'unsupported')
+        self.runs([GOOD] * 10, [invalid, unknown, GOOD, GOOD, GOOD] * 2)
+        path = self.root / 'tuned/predictions.jsonl'
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        for row in rows:
+            row.update(truncated=True, generation_complete=False)
+        path.write_text(''.join(json.dumps(r) + '\n' for r in rows))
+        result = self.compare()
+        flags = result['error_flags']['finetuned']
+        self.assertEqual(flags['output_truncation'], 10)
+        self.assertEqual(flags['schema_violation'], 2)
+        self.assertEqual(flags['unsupported_tool'], 2)
+        self.assertEqual(flags['wrong_tool'], 2)
+
+    def test_generation_implementation_changes_reject_even_with_consistent_manifest_checksums(self):
+        self.runs([GOOD] * 10, [GOOD] * 10)
+        from huntlora.dry_run import _identity
+        path = self.root / 'tuned/run.json'
+        original = path.read_text()
+        predictions = self.root / 'tuned/predictions.jsonl'
+        rows = [json.loads(line) for line in predictions.read_text().splitlines()]
+        for name in ('runtime.py', 'experiment.py'):
+            run = json.loads(original)
+            run['configuration']['implementation_sha256'][name] = 'changed'
+            run['configuration_id'] = _identity(run['configuration'])
+            path.write_text(json.dumps(run))
+            for row in rows:
+                row['configuration_id'] = run['configuration_id']
+            predictions.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'implementation'):
+                self.compare()
