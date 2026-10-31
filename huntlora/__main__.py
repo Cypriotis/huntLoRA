@@ -32,8 +32,26 @@ def main() -> int:
     validation.add_argument('--local-files-only', action='store_true')
     validation.add_argument('--adapter', type=Path)
     validation.add_argument('--restart-from', type=Path)
+    comparison = commands.add_parser('compare', help='Compare completed saved runs offline; no inference')
+    comparison.add_argument('--baseline', type=Path, required=True)
+    comparison.add_argument('--finetuned', type=Path, required=True)
+    comparison.add_argument('--records', type=Path, required=True, help='Exact frozen split JSONL used by both runs')
+    comparison.add_argument('--families', type=Path, required=True, help='Frozen label-rationale JSONL with family membership')
+    comparison.add_argument('--catalog', type=Path, default=Path('examples/tools.json'))
+    comparison.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     try:
+        if args.command == 'compare':
+            from .comparison import compare_runs
+            project = args.project_root.resolve()
+            output = (project / args.output).resolve()
+            if not output.is_relative_to(project / 'artifacts') or output == project / 'artifacts':
+                raise ValueError('comparison output must be a fresh directory inside ignored artifacts/')
+            result = compare_runs(project / args.baseline, project / args.finetuned,
+                records_path=project / args.records, family_metadata_path=project / args.families,
+                catalog_path=project / args.catalog, output_dir=output)
+            print(json.dumps(result, indent=2))
+            return 0
         if args.command == 'validate':
             from .experiment import validation_run
             result = validation_run(args.project_root, args.dataset, args.output, device=args.device,
