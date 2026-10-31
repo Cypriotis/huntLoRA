@@ -533,11 +533,16 @@ opening predictions or test records. Family-bootstrap settings are frozen.
 Issue #7 adds no paired-test execution command; Issue #8 remains separate.
 
 Official attempts are recorded outside the immutable lock under
-`artifacts/experiment_freeze/test_attempts/<experiment>/<arm>/`. Every attempt
+`artifacts/test_attempts/<protocol-content-hash>/<arm>/`. Renaming a freeze cannot
+permit a second completed run with the same protocol. Creating a lock after any
+official attempt requires `--exposure-disclosure` and records all prior attempts.
+Every attempt
 has an exclusive identity and an appended terminal outcome. Malformed outputs
 remain scored failures without repair or retry. Infrastructure failures retain
 partial diagnostics; an explicit `restart_from` must name the latest incomplete
-whole attempt with identical configuration. Interrupted predecessors remain
+whole attempt with identical configuration. OS file locks release on process
+termination, and ledger records are published atomically without overwrite.
+Interrupted predecessors remain
 incomplete, predictions are never combined, and a completed arm cannot rerun.
 A settings change requires a new protocol and disclosure of test exposure.
 Incomplete/unregistered arms cannot produce an official paired comparison.

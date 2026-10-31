@@ -65,7 +65,9 @@ class FrozenFixture(unittest.TestCase):
                      membership_sha256='a'*64, catalog_sha256=sha(self.dataset / 'configs/tools.json'),
                      counts={'incidents': 500, 'splits': {'train': 350, 'validation': 75, 'test': 75}})
         self.source = dict(model_arm='base', adapter_sha256=None, generation_config={'do_sample': False, 'max_new_tokens': 128},
-                           dtype='torch.bfloat16', device='cuda:0', actual_model_inference=True)
+                           dtype='torch.bfloat16', device='cuda:0', actual_model_inference=True,
+                           packages={'jsonschema': 'fixture'}, seed=0, use_model_defaults=False,
+                           attention_implementation='eager', timing='fixture generate only', python='fixture', platform='fixture')
         self.manifest = dict(schema_version=1, state='frozen', experiment_id='fixture-lock',
             frozen_at_utc='2026-01-01T00:00:00+00:00', project_root=str(self.root), git_commit=commit,
             model=dict(model_id=MODEL_ID, revision=MODEL_REVISION, tokenizer_revision=MODEL_REVISION),
@@ -79,7 +81,13 @@ class FrozenFixture(unittest.TestCase):
             artifacts={str(p): sha(p) for base in (self.dataset, self.adapter) for p in base.rglob('*') if p.is_file()},
             implementation_sha256={p.name: sha(p) for p in (self.root / 'huntlora').glob('*.py')},
             software={'jsonschema': __import__('importlib.metadata').metadata.version('jsonschema')},
-            metrics={'primary': 'complete_call_accuracy'}, failure_policy='preserve failed attempts; full restart only')
+            metrics=dict(primary='complete_call_accuracy', diagnostics=['tool_choice_accuracy', 'argument_exact_accuracy', 'schema_valid_rate', 'per_tool'],
+                implementation='Issue #5', latency='fixture generate only', training_seed=0,
+                paired_outcomes=['both_correct', 'both_wrong', 'corrected', 'regressed'],
+                uncertainty=dict(method='family percentile bootstrap; exact McNemar exploratory', seed=731029,
+                    replicates=10000, interval=[0.025, 0.975], quantile='linear (B-1)*q', family_size=5)),
+            test_exposure={'prior_attempts': [], 'disclosure': None},
+            failure_policy='preserve failed attempts; full restart only')
         self.output = self.root / 'artifacts/freeze/fixture-lock'
 
     def test_freeze_is_read_only_verifiable_and_cannot_be_overwritten(self):
@@ -115,6 +123,11 @@ class FrozenFixture(unittest.TestCase):
         from huntlora.freeze import write_freeze, preflight_test
         path = write_freeze(self.manifest, self.output)
         self.assertEqual(preflight_test(path, self.request())['status'], 'READY')
+        tuned = self.request()
+        tuned['adapter_path'] = str(self.adapter)
+        tuned['source'].update(model_arm='adapter', adapter_sha256=hashlib.sha256(
+            json.dumps(self.manifest['adapter']['sha256'], sort_keys=True).encode()).hexdigest())
+        self.assertEqual(preflight_test(path, tuned)['status'], 'READY')
         changes = dict(experiment_id='other', model_revision='main', tokenizer_revision='main',
             split='validation', records_path=str(self.dataset / 'data/validation.jsonl'),
             catalog_path='other.json', adapter_path='other', max_input_tokens=2048, template_sha256='b'*64)
@@ -235,6 +248,45 @@ class FrozenFixture(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('BLOCKED', result.stdout)
         self.assertFalse((self.root / 'missing').exists())
+
+    def test_missing_software_and_partial_nested_settings_block_readiness(self):
+        from huntlora.freeze import write_freeze
+        for changes in ({'software': {'huntlora_nonexistent_package': '1'}},
+                        {'metrics': {'primary': 'complete_call_accuracy'}},
+                        {'inference': self.manifest['inference'] | {'max_input_tokens': '4096'}}):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, 'BLOCKED'):
+                write_freeze(self.manifest | changes, self.output)
+        self.assertFalse(self.output.exists())
+
+    def test_equivalent_protocol_with_new_identity_cannot_repeat_completed_arm(self):
+        from huntlora.freeze import write_freeze, prior_test_attempts
+        from huntlora.attempts import begin_attempt, finish_attempt
+        path = write_freeze(self.manifest, self.output)
+        first = begin_attempt(path, 'base', self.root / 'first', 'same-settings')
+        finish_attempt(first, 'completed')
+        changed_identity = self.manifest | {'experiment_id': 'renamed-lock'}
+        with self.assertRaisesRegex(ValueError, 'exposure'):
+            write_freeze(changed_identity, self.output.parent / 'renamed-lock')
+        changed_identity['test_exposure'] = dict(prior_attempts=prior_test_attempts(self.root),
+                                                 disclosure='Synthetic fixture exposure only')
+        # Low-level publication is immutable too; attempt protection is content-bound.
+        renamed = write_freeze(changed_identity, self.output.parent / 'renamed-lock')
+        with self.assertRaisesRegex(ValueError, 'completed'):
+            begin_attempt(renamed, 'base', self.root / 'second', 'same-settings')
+
+    def test_attempt_lock_is_released_when_reserving_process_is_terminated(self):
+        from huntlora.freeze import write_freeze, protocol_identity
+        from huntlora.attempts import begin_attempt
+        path = write_freeze(self.manifest, self.output)
+        root = self.root / 'artifacts/test_attempts' / protocol_identity(self.manifest) / 'base'
+        root.mkdir(parents=True)
+        # A real child process acquires the OS lock and exits abruptly; no model.
+        code = ('from pathlib import Path; import os; from huntlora.attempts import attempt_lock; '
+                f'root=Path({str(root)!r}); '
+                '\nwith attempt_lock(root): os._exit(0)')
+        subprocess.run([__import__('sys').executable, '-c', code], check=True)
+        attempt = begin_attempt(path, 'base', self.root / 'after-crash', 'same-settings')
+        self.assertTrue((attempt / 'attempt.json').exists())
 
 
 class TestAccessTests(unittest.TestCase):

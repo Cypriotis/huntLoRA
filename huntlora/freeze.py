@@ -2,7 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import hashlib
-from importlib.metadata import version
+from importlib.metadata import version, PackageNotFoundError
 import json
 from pathlib import Path
 import re
@@ -22,6 +22,20 @@ def serialize_manifest(value: dict) -> bytes:
 def validate_manifest(manifest: dict) -> None:
     """Reject incomplete locks rather than interpreting missing settings as defaults."""
     from jsonschema import validate, ValidationError
+    digest = {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}
+    hashes = {'type': 'object', 'minProperties': 1, 'additionalProperties': digest}
+    text = {'type': 'string', 'minLength': 1}
+    positive = {'type': 'integer', 'minimum': 1}
+    def obj(properties):
+        return {'type': 'object', 'properties': properties, 'required': list(properties)}
+    source = obj(dict(model_arm={'const': 'base'}, adapter_sha256={'type': 'null'},
+        actual_model_inference={'const': True}, device=text, dtype=text,
+        generation_config=obj(dict(do_sample={'const': False}, max_new_tokens=positive)),
+        packages={'type': 'object', 'minProperties': 1, 'additionalProperties': text},
+        seed={'const': 0}, use_model_defaults={'const': False}, attention_implementation={'const': 'eager'},
+        timing=text, python=text, platform=text))
+    uncertainty = obj(dict(method=text, seed={'type': 'integer'}, replicates={'type': 'integer', 'minimum': 100},
+        interval={'const': [0.025, 0.975]}, quantile=text, family_size={'const': 5}))
     fields = dict(schema_version={'const': 1}, state={'const': 'frozen'},
         experiment_id={'type': 'string', 'pattern': r'^[A-Za-z0-9][A-Za-z0-9_-]*$'},
         frozen_at_utc={'type': 'string', 'minLength': 20}, project_root={'type': 'string'},
@@ -29,15 +43,26 @@ def validate_manifest(manifest: dict) -> None:
         model={'type': 'object', 'required': ['model_id', 'revision', 'tokenizer_revision'],
                'properties': {'model_id': {'const': MODEL_ID}, 'revision': {'const': MODEL_REVISION},
                               'tokenizer_revision': {'const': MODEL_REVISION}}},
-        dataset={'type': 'object', 'required': ['root', 'audit']},
-        adapter={'type': 'object', 'required': ['path', 'sha256', 'configuration', 'winner']},
-        inference={'type': 'object', 'required': ['source', 'max_input_tokens', 'template_sha256',
-            'developer_instruction', 'incident_fields', 'tokenization']},
-        selection={'type': 'object', 'required': ['plan', 'results', 'winner', 'recorded_winner']},
+        dataset=obj(dict(root=text, audit=obj(dict(source_sha256=hashes, membership_sha256=digest,
+            catalog_sha256=digest, counts=obj(dict(incidents={'const': 500},
+            splits={'const': {'train': 350, 'validation': 75, 'test': 75}})))))),
+        adapter=obj(dict(path=text, sha256=hashes, configuration=obj(dict(r=positive, lora_alpha=positive,
+            lora_dropout={'type': 'number', 'minimum': 0, 'maximum': 1},
+            target_modules={'type': 'array', 'minItems': 1, 'items': text},
+            base_model_name_or_path={'const': MODEL_ID}, revision={'const': MODEL_REVISION})), winner={'type': 'object'})),
+        inference=obj(dict(source=source, max_input_tokens=positive, template_sha256=digest,
+            developer_instruction=text, incident_fields={'type': 'array', 'minItems': 1, 'items': text},
+            tokenization={'const': {'truncation': False, 'add_generation_prompt': True}})),
+        selection=obj(dict(plan={'type': 'object'}, results={'type': 'array', 'minItems': 1, 'items': {'type': 'object'}},
+                           winner={'type': 'object'}, recorded_winner={'type': 'object'})),
         artifacts={'type': 'object', 'minProperties': 1, 'additionalProperties':
                    {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}},
-        implementation_sha256={'type': 'object', 'minProperties': 1},
-        software={'type': 'object', 'minProperties': 1}, metrics={'type': 'object', 'minProperties': 1},
+        implementation_sha256=hashes,
+        software={'type': 'object', 'minProperties': 1, 'additionalProperties': text},
+        metrics=obj(dict(primary={'const': 'complete_call_accuracy'}, diagnostics={'type': 'array', 'minItems': 1, 'items': text},
+            implementation=text, latency=text, paired_outcomes={'const': ['both_correct', 'both_wrong', 'corrected', 'regressed']},
+            uncertainty=uncertainty, training_seed={'const': 0})),
+        test_exposure=obj(dict(prior_attempts={'type': 'array', 'items': text}, disclosure={'type': ['string', 'null']})),
         failure_policy={'type': 'string', 'minLength': 1})
     try:
         validate(manifest, {'type': 'object', 'required': list(fields), 'properties': fields,
@@ -125,7 +150,11 @@ def _selection_check(manifest: dict) -> None:
 
 def _software_check(manifest: dict) -> None:
     for name, expected in manifest['software'].items():
-        if version(name) != expected:
+        try:
+            installed = version(name)
+        except PackageNotFoundError as exc:
+            raise ValueError(f'frozen software unavailable: {name}') from exc
+        if installed != expected:
             raise ValueError(f'frozen software differs: {name}')
 
 
@@ -139,6 +168,27 @@ def _inference_check(manifest: dict) -> None:
         raise ValueError('frozen prompt/tokenization configuration differs')
     if inference['source'].get('model_arm') != 'base' or inference['source'].get('adapter_sha256') is not None:
         raise ValueError('frozen original-model condition must be untouched base')
+    from .uncertainty import BOOTSTRAP_SEED, BOOTSTRAP_REPLICATES
+    uncertainty = manifest['metrics']['uncertainty']
+    if uncertainty['seed'] != BOOTSTRAP_SEED or uncertainty['replicates'] != BOOTSTRAP_REPLICATES:
+        raise ValueError('frozen uncertainty differs from Issue #5 predeclaration')
+    if manifest['test_exposure']['prior_attempts'] and not manifest['test_exposure']['disclosure']:
+        raise ValueError('prior held-out exposure requires explicit disclosure')
+    if 'snapshot' in manifest['model']:
+        snapshot = Path(manifest['model']['snapshot'])
+        if {p.name: file_checksum(p) for p in snapshot.iterdir() if p.is_file()} != manifest['model']['asset_sha256']:
+            raise ValueError('cached base/tokenizer snapshot contents differ')
+
+
+def protocol_identity(manifest: dict) -> str:
+    """A name or timestamp change cannot create a new executable protocol."""
+    return configuration_checksum(dict(model=manifest['model'], dataset=manifest['dataset']['audit'],
+        adapter_sha256=manifest['adapter']['sha256'], inference=manifest['inference'],
+        software=manifest['software'], metrics=manifest['metrics'], implementation=manifest['implementation_sha256']))
+
+
+def prior_test_attempts(project: Path) -> list[str]:
+    return sorted(str(p.resolve()) for p in (project / 'artifacts/test_attempts').glob('*/*/[0-9]*'))
 
 
 def _readiness(manifest: dict) -> dict:
@@ -206,6 +256,9 @@ def write_freeze(manifest: dict, output: str | Path) -> Path:
     report = _readiness(manifest)
     if report['status'] != 'READY':
         raise ValueError(render_readiness(report))
+    prior = prior_test_attempts(Path(manifest['project_root']))
+    if prior and (manifest['test_exposure']['prior_attempts'] != prior or not manifest['test_exposure']['disclosure']):
+        raise ValueError('prior held-out test attempts require an explicit complete test-exposure disclosure')
     if output.name != manifest['experiment_id']:
         raise ValueError('freeze directory must match experiment identity')
     output.mkdir(parents=True, exist_ok=False)
@@ -373,7 +426,8 @@ def verify_pilot(root: str | Path) -> dict:
                 artifacts={str(p): h for p, h in evidence.items()})
 
 
-def create_freeze(project: str | Path, pilot_root: str | Path, output: str | Path) -> Path:
+def create_freeze(project: str | Path, pilot_root: str | Path, output: str | Path,
+                  *, exposure_disclosure: str | None = None) -> Path:
     """Create the official lock only from fully verified pilot artifacts and committed code."""
     from .corpus import INCIDENT_FIELDS
     from .native import DEVELOPER_INSTRUCTION
@@ -393,10 +447,12 @@ def create_freeze(project: str | Path, pilot_root: str | Path, output: str | Pat
     artifacts = evidence['artifacts']
     snapshot = project / '.cache/huggingface/hub/models--google--functiongemma-270m-it/snapshots' / MODEL_REVISION
     required_assets = ('config.json', 'generation_config.json', 'model.safetensors', 'tokenizer.json',
-                       'tokenizer_config.json', 'chat_template.jinja')
+                       'tokenizer_config.json', 'chat_template.jinja', 'special_tokens_map.json')
     for name in required_assets:
         path = snapshot / name
         artifacts[str(path)] = file_checksum(path)
+    asset_hashes = {p.name: file_checksum(p) for p in snapshot.iterdir() if p.is_file()}
+    artifacts.update({str(snapshot / name): digest for name, digest in asset_hashes.items()})
     if file_checksum(snapshot / 'chat_template.jinja') != base['configuration']['template_sha256']:
         raise ValueError('cached native chat template differs from completed baseline')
     software = dict(plan['dependencies'], **runtime_versions())
@@ -408,7 +464,7 @@ def create_freeze(project: str | Path, pilot_root: str | Path, output: str | Pat
         frozen_at_utc=datetime.now(timezone.utc).isoformat(), project_root=str(project), git_commit=commit,
         model=dict(model_id=MODEL_ID, revision=MODEL_REVISION, tokenizer_revision=MODEL_REVISION,
                    loading='local pinned safetensors; trust_remote_code=False; eager attention; eval mode',
-                   snapshot=str(snapshot)),
+                   snapshot=str(snapshot), asset_sha256=asset_hashes),
         dataset=dict(root=plan['dataset_path'], audit=evidence['audit']),
         adapter=dict(path=str(adapter), sha256=winner['adapter_sha256'],
             configuration=read_json(adapter / 'adapter_config.json'), winner=winner,
@@ -420,6 +476,7 @@ def create_freeze(project: str | Path, pilot_root: str | Path, output: str | Pat
         selection=dict(plan=plan, results=evidence['results'], winner=winner, recorded_winner=winner),
         artifacts=artifacts, implementation_sha256={p.name: file_checksum(p) for p in sorted((project / 'huntlora').glob('*.py'))},
         software=software,
+        test_exposure=dict(prior_attempts=prior_test_attempts(project), disclosure=exposure_disclosure),
         metrics=dict(primary='complete_call_accuracy', diagnostics=['tool_choice_accuracy', 'argument_exact_accuracy',
             'schema_valid_rate', 'per_tool', 'confusion_matrix'], implementation='Issue #5: metrics.py, comparison.py, uncertainty.py',
             latency=base['source']['timing'], paired_outcomes=['both_correct', 'both_wrong', 'corrected', 'regressed'],
@@ -443,6 +500,7 @@ def main() -> int:
     create.add_argument('--project-root', type=Path, default=Path.cwd())
     create.add_argument('--pilot', type=Path, required=True)
     create.add_argument('--output', type=Path, required=True)
+    create.add_argument('--exposure-disclosure', help='Required narrative disclosure if any official test was previously attempted')
     args = parser.parse_args()
     try:
         if args.command == 'verify':
@@ -453,7 +511,8 @@ def main() -> int:
             evidence = verify_pilot(args.pilot)
             print(json.dumps(dict(status='verified', winner=evidence['winner'], artifacts=len(evidence['artifacts'])), indent=2))
         else:
-            manifest = create_freeze(args.project_root, args.pilot, args.output)
+            manifest = create_freeze(args.project_root, args.pilot, args.output,
+                                     exposure_disclosure=args.exposure_disclosure)
             print(manifest)
             print(render_readiness(verify_freeze(manifest)))
         return 0
