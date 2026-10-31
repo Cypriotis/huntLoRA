@@ -102,3 +102,10 @@ def encode_supervised(record: dict, catalog: list[dict], tokenizer, *, max_lengt
     return dict(input_ids=full['input_ids'], labels=labels,
                 prompt_tokens=len(prompt['input_ids']), target_tokens=len(target),
                 incident_id=record['incident']['incident_id'])
+
+
+def load_training_split(project_root: str | Path, dataset_path: str | Path) -> dict:
+    """Reuse strict training membership checks, selecting every frozen training ID."""
+    root = Path(project_root).resolve() / dataset_path
+    ids = [r['incident']['incident_id'] for r in _read(root / 'data/train.jsonl')]
+    return select_training_subset(project_root, dataset_path, incident_ids=ids)

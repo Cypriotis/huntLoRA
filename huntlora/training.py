@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 from time import perf_counter
+from typing import Callable
 
 from .training_data import CompletionCollator
 
@@ -102,15 +103,19 @@ def teacher_forced_loss(model, features: list[dict], collator: CompletionCollato
     return total / tokens
 
 
-def train_adapter(model, tokenizer, features: list[dict], config: SmokeConfig, output_dir: str | Path) -> dict:
+def train_adapter(model, tokenizer, features: list[dict], config: SmokeConfig, output_dir: str | Path,
+                  *, epochs: int | None = None, on_epoch: Callable | None = None) -> dict:
     """Run actual SFTTrainer optimizer steps with independently checked labels."""
     import torch
     from datasets import Dataset
     from transformers import TrainerCallback
     from trl import SFTConfig, SFTTrainer
+    if epochs is not None and (type(epochs) is not int or not 1 <= epochs <= 3 or on_epoch is None):
+        raise ValueError('full training requires one to three epochs and a checkpoint callback')
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
     steps: dict[int, dict] = {}
+    epoch_records: list[dict] = []
     class GradientAudit(TrainerCallback):
         def on_pre_optimizer_step(self, args, state, control, **kwargs):
             norm2, tensors = 0.0, 0
@@ -133,6 +138,29 @@ def train_adapter(model, tokenizer, features: list[dict], config: SmokeConfig, o
                 with (output / 'training_log.jsonl').open('a', encoding='utf-8') as saved:
                     saved.write(json.dumps(record) + '\n')
 
+        def on_epoch_end(self, args, state, control, **kwargs):
+            if epochs is None:
+                return
+            epoch = round(state.epoch)
+            if not math.isclose(state.epoch, epoch) or epoch != len(epoch_records) + 1:
+                raise RuntimeError('checkpoint callback requires consecutive completed full epochs')
+            current = trainer.accelerator.unwrap_model(trainer.model, keep_fp32_wrapper=False)
+            if parameter_fingerprints(current, trainable=False) != before_base:
+                raise RuntimeError('base weights changed before epoch checkpoint')
+            if parameter_fingerprints(current, trainable=True) == before_adapter:
+                raise RuntimeError('adapter weights did not update before epoch checkpoint')
+            was_training = current.training
+            record = dict(epoch=epoch, optimizer_steps=state.global_step,
+                training_loss=teacher_forced_loss(current, features, collator),
+                training_records=len(features), elapsed_seconds=perf_counter()-started,
+                peak_allocated_bytes=torch.cuda.max_memory_allocated() if config.device == 'cuda' else None,
+                peak_reserved_bytes=torch.cuda.max_memory_reserved() if config.device == 'cuda' else None)
+            current.generation_config = deepcopy(generation)
+            if on_epoch is not None:
+                on_epoch(current, record)
+            epoch_records.append(record)
+            current.train(was_training)
+
     class FiniteSFTTrainer(SFTTrainer):
         def compute_loss(self, *args, **kwargs):
             result = super().compute_loss(*args, **kwargs)
@@ -147,7 +175,8 @@ def train_adapter(model, tokenizer, features: list[dict], config: SmokeConfig, o
     before_base = parameter_fingerprints(model, trainable=False)
     dtypes = {n: p.dtype for n, p in model.named_parameters() if p.requires_grad}
     dataset = Dataset.from_list([{k: f[k] for k in ('input_ids', 'labels')} for f in features])
-    args = SFTConfig(output_dir=str(output / 'trainer'), max_steps=config.steps,
+    args = SFTConfig(output_dir=str(output / 'trainer'), max_steps=config.steps if epochs is None else -1,
+        num_train_epochs=epochs or 1,
         learning_rate=config.learning_rate, per_device_train_batch_size=config.batch_size,
         gradient_accumulation_steps=config.gradient_accumulation, max_length=config.max_length,
         optim=config.optimizer, lr_scheduler_type='constant', weight_decay=0.0, warmup_steps=0,
@@ -191,17 +220,20 @@ def train_adapter(model, tokenizer, features: list[dict], config: SmokeConfig, o
     if before_base != after_base:
         raise RuntimeError('frozen base parameters changed during LoRA optimization')
     changed = [name for name in before_adapter if before_adapter[name] != after_adapter[name]]
-    if trainer.state.global_step != config.steps or not changed:
+    expected_steps = config.steps if epochs is None else epochs * math.ceil(
+        math.ceil(len(features) / config.batch_size) / config.gradient_accumulation)
+    if trainer.state.global_step != expected_steps or not changed or (epochs is not None and len(epoch_records) != epochs):
         raise RuntimeError('optimizer steps or actual adapter-weight updates missing')
     result = dict(initial_loss=initial, final_loss=final, loss_improved=final < initial,
         loss_definition='target-token-weighted teacher-forced cross entropy, eval mode, same training examples',
         optimizer_steps=trainer.state.global_step, training_seconds=duration, steps=list(steps.values()),
+        epochs=epoch_records,
         changed_adapter_tensors=len(changed), changed_adapter_names=changed,
         adapter_sha256_before=before_adapter, adapter_sha256_after=after_adapter,
         base_sha256_before=hashlib.sha256(json.dumps(before_base, sort_keys=True).encode()).hexdigest(),
         base_sha256_after=hashlib.sha256(json.dumps(after_base, sort_keys=True).encode()).hexdigest(),
         actual_trainer_batch_mask_verified=True,
-        effective_trainer_config={name: getattr(args, name) for name in ('max_steps', 'learning_rate',
+        effective_trainer_config={name: getattr(args, name) for name in ('max_steps', 'num_train_epochs', 'learning_rate',
             'per_device_train_batch_size', 'gradient_accumulation_steps', 'max_length', 'lr_scheduler_type',
             'weight_decay', 'adam_beta1', 'adam_beta2', 'adam_epsilon', 'max_grad_norm', 'bf16', 'fp16',
             'full_determinism', 'gradient_checkpointing', 'packing', 'padding_free', 'assistant_only_loss',

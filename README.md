@@ -406,6 +406,67 @@ prior author review of frozen-test incidents INC-249 and INC-264. Improvements
 may reflect syntax or argument generation and do not demonstrate better
 investigative reasoning. No improvement is assumed.
 
+## Bounded validation-selected LoRA pilot (Issue #6)
+
+The pilot extends the existing native supervised trainer and shared evaluator.
+It requires a completed untouched-base validation run and a successful train-only
+learning/save/reload smoke run. It uses all 350 training records, one seed, and
+at most three predeclared configurations. Every full epoch saves an adapter and
+starts a fresh inference process on all 75 validation incidents. No pilot code
+opens the held-out incident file, and no investigation tools execute.
+
+Freeze a fresh experiment before training (paths below refer to existing local
+prerequisite evidence):
+
+```powershell
+.venv/Scripts/python.exe -m huntlora.pilot --freeze --output artifacts/bounded_pilot/pilot-v1-001 --baseline artifacts/baseline/validation/untouched-base-v1-001 --smoke artifacts/training_smoke/issue4-native-lora-002 --settings configs/bounded_pilot_v1.json
+.venv/Scripts/python.exe -m huntlora.pilot --output artifacts/bounded_pilot/pilot-v1-001
+```
+
+The versioned settings declare A (rank 8, LR 1e-4), B (rank 8, LR 2e-4), C
+(rank 16, LR 1e-4), in that order, each for three epochs. Alpha is twice rank;
+dropout 0; q_proj/v_proj; AdamW; constant schedule; batch/accumulation 1/1;
+unquantized CUDA BF16; maximum supervised length 1024. The base/tokenizer are
+the same pinned revision used by the preceding issues. Full loss masking,
+gradient audits, and base-weight fingerprints remain enabled.
+
+`experiment_config.json` resolves dataset, implementation, package, prerequisite,
+and input identities before execution; `experiment_manifest.json` records its
+canonical SHA-256. Any changed dependency, implementation, prerequisite, or
+train/validation source invalidates execution. Do not alter candidates after
+observing results. The historical test checksum comes from prior audit evidence
+and is not rechecked by opening the test file. Source schemas and split assignments
+are read-only. Complete-corpus reauditing is intentionally outside this workflow.
+
+Selection ranks integer complete-call counts out of 75, then cumulative
+optimizer steps, trainable parameters, and frozen configuration order. All
+declared configurations and epochs must complete. The selected adapter is a
+byte-verified copy of the actual winning epoch, with the original retained.
+A fresh process loads it against the pinned base and verifies active, unmerged,
+exact adapter tensors and identical greedy predictions on all validation inputs.
+The existing paired-reporting workflow compares it with the original baseline.
+
+Every epoch retains raw predictions, metric counts/percentages, per-tool metrics,
+error counts, and median/p95 latency. Training logs retain per-step gradients,
+loss, epoch, and LR; configuration manifests include parameters, versions, GPU,
+precision, masking lengths, loss, steps, and peak memory. The final selection
+summary exposes every ranking key, and `selection_report.md` includes the frozen
+plan, all candidate metrics, comparison, persistence, failures, and limitations.
+
+Infrastructure failures stop the pilot and preserve evidence. No automatic
+resume, partial-evaluation merging, precision changes, or configuration exclusion
+is supported. Use a new experiment directory for a documented identical restart;
+retain all earlier attempts. Malformed model outputs count as failures without
+retry or repair. A negative validation result is valid. Validation-based selection
+is exploratory and cannot establish generalization or performance across seeds.
+All data, weights, and generated results stay ignored; only settings/source/tests
+and appropriate documentation belong in Git.
+
+Run the public pilot contracts with
+`.venv/Scripts/python.exe -m unittest discover -s tests -p test_pilot.py -v`.
+Controlled checkpoints and tiny-model optimization in these tests are software
+verification, not measured FunctionGemma outcomes.
+
 ## Limitations
 
 All incidents are synthetic. Labels follow a controlled policy and do not
