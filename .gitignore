@@ -2,8 +2,8 @@
 /security-incident-dataset/
 /security_tool_selection_codex_prompt*.md
 
-# Local publishing receipts and scratch work
-/docs/functiongemma_tickets_published.json
+# Local documentation, publishing receipts, and scratch work
+/docs/
 /.scratch/
 
 # Local configuration and credentials
@@ -53,7 +53,7 @@ htmlcov/
 adapter_model.bin
 pytorch_model*.bin
 
-# Keep AGENTS.md, GLOSSARY.md, docs/, configs/, source, tests, and examples/
+# Keep AGENTS.md, GLOSSARY.md, configs/, source, tests, and examples/
 # eligible for version control. Do not ignore JSON/JSONL or Markdown globally.
 
 # Editor and operating-system files

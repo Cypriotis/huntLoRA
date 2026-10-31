@@ -5,10 +5,14 @@ investigation tool selection and argument construction** with FunctionGemma
 270M. The research question is whether supervised fine-tuning improves those
 decisions on a small language model.
 
-This repository currently publishes documentation and a **five-record data
-preview**. The complete dataset and its generation infrastructure remain local
-and are excluded from Git. No inference, model training, benchmark, or actual
-Windows investigation is implemented here.
+This repository publishes documentation, a **five-record data preview**, and a
+read-only frozen-corpus audit and safe model-input inspection workflow. The
+complete dataset and its generation infrastructure remain local and excluded
+from Git. No inference, model training, model evaluation, or actual Windows
+investigation is implemented here.
+
+See [Corpus audit and input inspection](docs/corpus_audit.md) for setup, commands,
+public interfaces, and verification instructions.
 
 ## What the data represent
 
