@@ -108,16 +108,23 @@ class RealModelIntegrationTests(unittest.TestCase):
         from huntlora.dry_run import run_dry_run
         import tempfile
         tokenizer = load_tokenizer(PROJECT / '.cache/huggingface/hub', local_files_only=True)
-        source = load_model_source(tokenizer, PROJECT / '.cache/huggingface/hub', local_files_only=True)
+        from unittest.mock import patch
+        with patch('requests.sessions.Session.request', side_effect=RuntimeError('unexpected Hub probe during offline base loading')):
+            source = load_model_source(tokenizer, PROJECT / '.cache/huggingface/hub', local_files_only=True)
         catalog = json.loads((PROJECT / 'examples/tools.json').read_text())
         with tempfile.TemporaryDirectory() as tmp:
-            report = run_dry_run([synthetic_record()], catalog, tokenizer, source, Path(tmp) / 'actual',
+            second = synthetic_record()
+            second['incident']['incident_id'] = 'INC-002'
+            report = run_dry_run([synthetic_record(), second], catalog, tokenizer, source, Path(tmp) / 'actual',
                                 provenance={'synthetic_integration_fixture': True})
             self.assertEqual(report['status'], 'completed')
-            row = json.loads((Path(tmp) / 'actual/predictions.jsonl').read_text())
-            self.assertGreater(row['generated_token_count'], 0)
-            self.assertIsInstance(row['complete_call_match'], bool)
-            self.assertGreater(row['latency_seconds'], 0)
+            rows = [json.loads(line) for line in (Path(tmp) / 'actual/predictions.jsonl').read_text().splitlines()]
+            self.assertEqual(len(rows), 2)
+            self.assertEqual({r['configuration_id'] for r in rows}, {report['configuration_id']})
+            for row in rows:
+                self.assertGreater(row['generated_token_count'], 0)
+                self.assertIsInstance(row['complete_call_match'], bool)
+                self.assertGreater(row['latency_seconds'], 0)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,4 @@
+# Optional inference-only loading for a later, already-saved adapter.
+-r requirements-inference.txt
+peft==0.18.0
+accelerate==1.12.0
