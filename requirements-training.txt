@@ -1,0 +1,7 @@
+# Train-only smoke runtime; preserve the existing inference and adapter pins.
+-r requirements-adapters.txt
+trl==0.25.1
+datasets==4.4.1
+pyarrow==22.0.0
+pandas==2.3.3
+fsspec[http]==2025.10.0
