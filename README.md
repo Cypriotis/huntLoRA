@@ -7,12 +7,13 @@ decisions on a small language model.
 
 This repository publishes documentation, a **five-record data preview**, and a
 read-only frozen-corpus audit, safe model-input inspection, and a bounded native
-FunctionGemma scored dry-run workflow. The
-complete dataset and its generation infrastructure remain local and excluded
+FunctionGemma scored dry-run and validation workflow. The complete dataset and
+its generation infrastructure remain local and excluded
 from Git. The dry-run supports controlled fixture outputs and an explicitly
 selected original-model diagnostic on five training records. LoRA training,
-validation/test baselines, paired evaluation, and actual Windows investigation
-are outside the implemented workflow.
+paired evaluation, final-test inference, and actual Windows investigation
+are outside the implemented workflow. The untouched-base validation command
+evaluates the existing 75 validation incidents through that same runner.
 
 Project notes under `docs/` are local and ignored. The commands below describe
 the public workflow.
@@ -50,8 +51,75 @@ responses are independently authored test outputs, unrelated to selected
 incidents' labels; fixture scores are not model measurements. The real source
 loads unchanged, unquantized `google/functiongemma-270m-it` weights at revision
 `39eccb091651513a5dfb56892d3714c1b5b8276c`, with no adapter. Each command selects
-the lowest incident ID per preferred tool from the training split, in canonical
-tool order. This five-record diagnostic is not a validation or final-test score.
+the lowest incident ID per preferred tool from the training split and executes
+them in ascending incident-ID order. This five-record diagnostic is not a
+validation or final-test score.
+
+## Untouched-base validation
+
+After installing the pinned inference requirements and authenticating locally:
+
+```powershell
+.venv/Scripts/python.exe -m huntlora validate --output artifacts/baseline/validation/base-001 --local-files-only
+```
+
+This evaluates **all 75 frozen validation incidents**, in ascending incident-ID
+order, with the original model and no adapter by default. It reuses the dry-run
+input adapter, native tokenizer/template, generation, parser, and strict scoring.
+The default conditions remain CUDA bfloat16, eager attention, dynamic cache,
+disabled compilation, seed 0, greedy decoding, 128 maximum new tokens, and a
+4096-token input limit. It never uses the test split for inference or repairs or
+retries a malformed prediction. The corpus audit still performs mechanical
+integrity checks on the existing complete corpus without exposing test content
+to the model or using it for development.
+
+The existing training dry-run also executes its selected records in ascending
+incident-ID order; fixture responses must follow that execution order.
+
+Each fresh output directory retains:
+
+- `predictions.jsonl`: one record per incident, raw tokens/text, prompt/catalog
+  hashes, separate reference call, parsed call, original error diagnostics,
+  independent failure flags, token counts, latency, and configuration identity.
+- `run.json`: frozen configuration, implementation/input/template/source hashes,
+  model/tokenizer revisions, device/precision/package settings, incident IDs,
+  run ID, attempted/completed counts, UTC start/end timestamps, and status.
+- `metrics.json`: full-denominator counts/rates/percentages, per-preferred-tool
+  results, confusion matrix, mutually exclusive outcomes, and median/p95 latency.
+- `report.md`: a human-readable summary of the measured results and limitations.
+
+The confusion matrix keeps a single supported call in its tool column even when
+its arguments are schema-invalid; unknown/unavailable/missing/multiple/malformed
+calls use `<invalid>`. Independent diagnostic flags are retained alongside one
+exclusive outcome: output truncation, structural/availability/schema error,
+incorrect tool, incorrect arguments, or correct. Wrong-tool outputs can still
+earn unconditional argument-match credit. All 75 incidents remain in denominators.
+
+P95 uses the nearest-rank definition: sorted latency at `ceil(0.95 * n)`. Median
+uses the middle value or the mean of the two middle values. Timing synchronizes
+CUDA around generation, excludes loading/formatting/parsing/scoring, and includes
+first-call effects because no warmup is performed. Fixture timings remain null.
+
+An interrupted run retains its partial prediction file and a failed manifest,
+without official metrics. An abruptly killed process can leave a `running`
+manifest; that is incomplete and never an official evaluation. There is no
+resume or partial merging. A full restart needs a new directory and the same
+configuration, code/data/template identities, and entire incident membership:
+
+```powershell
+.venv/Scripts/python.exe -m huntlora validate --output artifacts/baseline/validation/base-002 --local-files-only --restart-from artifacts/baseline/validation/base-001
+```
+
+Changed settings require a distinct new run, rather than a purported restart.
+Completed runs cannot be overwritten or used as restart inputs.
+
+The same configurable loader also accepts `--adapter PATH` for a later, already
+saved LoRA adapter, after `pip install -r requirements-adapters.txt`. This applies
+the adapter for inference only, without merging or training, and records its
+checksum. The saved `adapter_config.json` must bind `base_model_name_or_path` and
+`revision` to the same pinned base model, and the weights must be in
+`adapter_model.safetensors`. Adapter loading uses pinned PEFT/Accelerate and the
+identical runner and scorer. Issue #3's real measurement uses **no adapter**.
 
 CUDA with bfloat16 is the default. An unavailable device fails explicitly;
 `--device cpu` is an explicit alternative using float32, never an automatic

@@ -24,8 +24,23 @@ def main() -> int:
     dry.add_argument('--max-new-tokens', type=int, default=128)
     dry.add_argument('--max-input-tokens', type=int, default=4096)
     dry.add_argument('--local-files-only', action='store_true')
+    validation = commands.add_parser('validate', help='Evaluate all 75 frozen validation incidents')
+    validation.add_argument('--output', type=Path, required=True)
+    validation.add_argument('--device', choices=('cuda', 'cpu'), default='cuda')
+    validation.add_argument('--max-new-tokens', type=int, default=128)
+    validation.add_argument('--max-input-tokens', type=int, default=4096)
+    validation.add_argument('--local-files-only', action='store_true')
+    validation.add_argument('--adapter', type=Path)
+    validation.add_argument('--restart-from', type=Path)
     args = parser.parse_args()
     try:
+        if args.command == 'validate':
+            from .experiment import validation_run
+            result = validation_run(args.project_root, args.dataset, args.output, device=args.device,
+                max_new_tokens=args.max_new_tokens, max_input_tokens=args.max_input_tokens,
+                local_files_only=args.local_files_only, adapter_path=args.adapter, restart_from=args.restart_from)
+            print(json.dumps(result, indent=2))
+            return 0
         if args.command == 'dry-run':
             from .experiment import training_dry_run
             result = training_dry_run(args.project_root, args.dataset, args.output,
