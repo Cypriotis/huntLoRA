@@ -328,6 +328,83 @@ Training format and masking decisions follow the [Google fine-tuning guide](http
 [TRL 0.25.1](https://huggingface.co/docs/trl/v0.25.1/sft_trainer), and
 [PEFT 0.18.0 precision guidance](https://huggingface.co/docs/peft/v0.18.0/developer_guides/troubleshooting).
 
+## Offline paired comparison (Issue #5)
+
+Compare completed runs without loading models or running inference:
+
+```powershell
+.venv/Scripts/python.exe -m huntlora compare `
+  --baseline artifacts/baseline/validation/untouched-base-v1-001 `
+  --finetuned artifacts/selected-adapter/validation/complete-run `
+  --records security-incident-dataset/data/validation.jsonl `
+  --families security-incident-dataset/data/label_rationales.jsonl `
+  --output artifacts/comparison/validation-001
+```
+
+The tuned path above is a placeholder: Issue #4 produced training-only smoke
+predictions, not a comparable validation run. A genuine paired validation
+comparison remains pending. Do not use test inference to debug this workflow.
+
+The Python boundary is `huntlora.comparison.compare_runs(baseline_run,
+finetuned_run, records_path=..., family_metadata_path=..., catalog_path=...,
+output_dir=...)`. Paths identify existing shared-runner directories containing
+`run.json` and `predictions.jsonl`. The CLI writes only to a new ignored
+`artifacts/` directory and never overwrites a previous comparison.
+
+Both arms must cover exactly the frozen split, match by incident ID, and retain
+the runner's ascending ID order. The authoritative ticket explicitly rejects
+changed order, even where ID sets agree. Comparison rejects incomplete attempts,
+duplicates, changed labels, prompts, tools, tokenizer, parser/scorer or decoding
+conditions, missing adapter identity, and recorded fallbacks/repairs. It checks
+source and configuration checksums, prompt text and tokens, and frozen split and
+family provenance. Unsigned local artifacts establish recorded provenance, not
+tamper-proof authenticity. Hardware mismatches produce separately reported
+latency, without a controlled speed claim; precision/decoding mismatches reject
+the accuracy comparison. The existing runner's validity and argument scoring
+rules, including truncation handling, are reused unchanged.
+
+Outputs are `comparison.json` (counts, rates, percentages, changes, per-tool
+results, confusion matrices, run configurations and checksums),
+`paired_outcomes.jsonl` (all incident IDs, family IDs, expected calls and both
+full predictions), `uncertainty.json`, and `comparison.md` (research report).
+All four paired groups retain every incident. Error flags overlap and remain
+separate from paired groups; selected examples come directly from saved outputs.
+Two controlled-source runs are supported and labeled as fixtures throughout the
+human report; mixing fixtures with model predictions is rejected.
+
+The predeclared default interval is a 95% paired family-cluster percentile
+bootstrap: sample F complete families with replacement, retaining both arms and
+all five incidents per sampled family. Use 10,000 replicates, seed 731029,
+Python `random.Random` (MT19937), sorted family IDs, and linearly interpolated
+2.5th/97.5th percentiles at `(B - 1) * q`. Effects are fine-tuned minus baseline
+in absolute percentage points. Incomplete or missing families fail explicitly;
+there is no independent-incident fallback. The Python API permits an explicitly
+recorded seed/replicate declaration; lock these before final test scoring.
+
+Exact two-sided McNemar uses twice the lower binomial tail at p=0.5, capped at
+one, with p=1 for zero discordance. It is exploratory: incident pairs within a
+family are dependent, so its p-value is **not family-adjusted**. The interval
+assumes independent, exchangeable families; 15 validation/test families limit
+precision and coverage. A degenerate empirical interval does not eliminate
+population uncertainty. Neither estimator establishes real-world generalization
+or repeatability across training seeds. The
+[statsmodels exact McNemar definition](https://www.statsmodels.org/stable/generated/statsmodels.stats.contingency_tables.mcnemar.html)
+and [SciPy bootstrap documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html)
+describe the underlying binomial and percentile procedures; resampling here is
+explicitly at the family level and uses only the standard library.
+
+Run the public reporting contract tests (synthetic fixtures only):
+
+```powershell
+.venv/Scripts/python.exe -m unittest discover -s tests -p test_comparison.py -v
+```
+
+Reports disclose synthetic policy-derived labels, the single-seed pilot,
+correlated families, lack of independent expert or real-world validation, and
+prior author review of frozen-test incidents INC-249 and INC-264. Improvements
+may reflect syntax or argument generation and do not demonstrate better
+investigative reasoning. No improvement is assumed.
+
 ## Limitations
 
 All incidents are synthetic. Labels follow a controlled policy and do not
