@@ -1,6 +1,10 @@
-# Existing local work: keep the full dataset and its infrastructure private/local.
+# Full local dataset and authoring prompts (the public preview stays in examples/)
 /security-incident-dataset/
-/security_tool_selection_codex_prompt.md
+/security_tool_selection_codex_prompt*.md
+
+# Local publishing receipts and scratch work
+/docs/functiongemma_tickets_published.json
+/.scratch/
 
 # Local configuration and credentials
 .env
@@ -20,14 +24,37 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.cache/
+.ipynb_checkpoints/
+.coverage
+.coverage.*
+htmlcov/
+
+# Python build and packaging output
+/build/
+/dist/
+*.egg-info/
 
 # Model artifacts and experiment outputs
 /models/
 /checkpoints/
 /outputs/
 /runs/
+/results/
+/artifacts/
+/logs/
+/data/
+/wandb/
+/mlruns/
 *.safetensors
 *.ckpt
+*.pt
+*.pth
+adapter_model.bin
+pytorch_model*.bin
+
+# Keep AGENTS.md, GLOSSARY.md, docs/, configs/, source, tests, and examples/
+# eligible for version control. Do not ignore JSON/JSONL or Markdown globally.
 
 # Editor and operating-system files
 .vscode/
