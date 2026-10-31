@@ -1,0 +1,624 @@
+{
+  "schema_version": 1,
+  "experiment_id": "freeze-v1-001",
+  "frozen_source_commit": "5ae610558bc80c975d72197247d5ccf0830f3ead",
+  "model_id": "google/functiongemma-270m-it",
+  "model_revision": "39eccb091651513a5dfb56892d3714c1b5b8276c",
+  "tokenizer_revision": "39eccb091651513a5dfb56892d3714c1b5b8276c",
+  "freeze_manifest_sha256": "36531fce5371040fcc196e821e593629be22da81de6168a3cf6e8cae072c753a",
+  "adapter_sha256": {
+    "adapter_config.json": "13ff8e46831fb1a45b0a617365ed0e840a3699cdbf0b4c45578b8b1fe6506f7c",
+    "adapter_model.safetensors": "f6831ad82db58bc7efb3ccef72af33571394316a977b61b9f58fbe35c88c35e8"
+  },
+  "selection": {
+    "configuration": "B",
+    "epoch": 2,
+    "optimizer_steps": 700,
+    "trainable_parameters": 368640
+  },
+  "total_incidents": 75,
+  "baseline": {
+    "denominator": 75,
+    "counts": {
+      "records": 75,
+      "tool_choice_match": 2,
+      "argument_exact_match": 6,
+      "schema_valid": 9,
+      "complete_call_match": 2
+    },
+    "rates": {
+      "tool_choice_accuracy": 0.02666666666666667,
+      "argument_exact_accuracy": 0.08,
+      "schema_valid_rate": 0.12,
+      "complete_call_accuracy": 0.02666666666666667
+    },
+    "percentages": {
+      "tool_choice_accuracy": 2.666666666666667,
+      "argument_exact_accuracy": 8.0,
+      "schema_valid_rate": 12.0,
+      "complete_call_accuracy": 2.666666666666667
+    },
+    "per_tool": {
+      "get_process_tree": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 2,
+          "argument_exact_match": 2,
+          "schema_valid": 2,
+          "complete_call_match": 2
+        },
+        "rates": {
+          "tool_choice_accuracy": 0.13333333333333333,
+          "argument_exact_accuracy": 0.13333333333333333,
+          "schema_valid_rate": 0.13333333333333333,
+          "complete_call_accuracy": 0.13333333333333333
+        },
+        "percentages": {
+          "tool_choice_accuracy": 13.333333333333334,
+          "argument_exact_accuracy": 13.333333333333334,
+          "schema_valid_rate": 13.333333333333334,
+          "complete_call_accuracy": 13.333333333333334
+        }
+      },
+      "get_process_details": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 0,
+          "argument_exact_match": 1,
+          "schema_valid": 1,
+          "complete_call_match": 0
+        },
+        "rates": {
+          "tool_choice_accuracy": 0.0,
+          "argument_exact_accuracy": 0.06666666666666667,
+          "schema_valid_rate": 0.06666666666666667,
+          "complete_call_accuracy": 0.0
+        },
+        "percentages": {
+          "tool_choice_accuracy": 0.0,
+          "argument_exact_accuracy": 6.666666666666667,
+          "schema_valid_rate": 6.666666666666667,
+          "complete_call_accuracy": 0.0
+        }
+      },
+      "get_network_connections": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 0,
+          "argument_exact_match": 3,
+          "schema_valid": 3,
+          "complete_call_match": 0
+        },
+        "rates": {
+          "tool_choice_accuracy": 0.0,
+          "argument_exact_accuracy": 0.2,
+          "schema_valid_rate": 0.2,
+          "complete_call_accuracy": 0.0
+        },
+        "percentages": {
+          "tool_choice_accuracy": 0.0,
+          "argument_exact_accuracy": 20.0,
+          "schema_valid_rate": 20.0,
+          "complete_call_accuracy": 0.0
+        }
+      },
+      "get_windows_events": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 0,
+          "argument_exact_match": 0,
+          "schema_valid": 0,
+          "complete_call_match": 0
+        },
+        "rates": {
+          "tool_choice_accuracy": 0.0,
+          "argument_exact_accuracy": 0.0,
+          "schema_valid_rate": 0.0,
+          "complete_call_accuracy": 0.0
+        },
+        "percentages": {
+          "tool_choice_accuracy": 0.0,
+          "argument_exact_accuracy": 0.0,
+          "schema_valid_rate": 0.0,
+          "complete_call_accuracy": 0.0
+        }
+      },
+      "get_persistence_entries": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 0,
+          "argument_exact_match": 0,
+          "schema_valid": 3,
+          "complete_call_match": 0
+        },
+        "rates": {
+          "tool_choice_accuracy": 0.0,
+          "argument_exact_accuracy": 0.0,
+          "schema_valid_rate": 0.2,
+          "complete_call_accuracy": 0.0
+        },
+        "percentages": {
+          "tool_choice_accuracy": 0.0,
+          "argument_exact_accuracy": 0.0,
+          "schema_valid_rate": 20.0,
+          "complete_call_accuracy": 0.0
+        }
+      }
+    },
+    "confusion_matrix": {
+      "get_process_tree": {
+        "get_process_tree": 2,
+        "get_process_details": 0,
+        "get_network_connections": 0,
+        "get_windows_events": 0,
+        "get_persistence_entries": 0,
+        "<invalid>": 13
+      },
+      "get_process_details": {
+        "get_process_tree": 1,
+        "get_process_details": 0,
+        "get_network_connections": 0,
+        "get_windows_events": 0,
+        "get_persistence_entries": 0,
+        "<invalid>": 14
+      },
+      "get_network_connections": {
+        "get_process_tree": 3,
+        "get_process_details": 0,
+        "get_network_connections": 0,
+        "get_windows_events": 0,
+        "get_persistence_entries": 0,
+        "<invalid>": 12
+      },
+      "get_windows_events": {
+        "get_process_tree": 0,
+        "get_process_details": 0,
+        "get_network_connections": 0,
+        "get_windows_events": 0,
+        "get_persistence_entries": 0,
+        "<invalid>": 15
+      },
+      "get_persistence_entries": {
+        "get_process_tree": 3,
+        "get_process_details": 0,
+        "get_network_connections": 0,
+        "get_windows_events": 0,
+        "get_persistence_entries": 0,
+        "<invalid>": 12
+      }
+    },
+    "outcome_counts": {
+      "correct": 2,
+      "incorrect_tool": 7,
+      "incorrect_arguments": 0,
+      "malformed_call": 0,
+      "unsupported_tool": 0,
+      "unavailable_tool": 0,
+      "schema_violation": 0,
+      "missing_call": 0,
+      "multiple_calls": 66,
+      "output_truncation": 0
+    },
+    "outcome_percentages": {
+      "correct": 2.666666666666667,
+      "incorrect_tool": 9.333333333333334,
+      "incorrect_arguments": 0.0,
+      "malformed_call": 0.0,
+      "unsupported_tool": 0.0,
+      "unavailable_tool": 0.0,
+      "schema_violation": 0.0,
+      "missing_call": 0.0,
+      "multiple_calls": 88.0,
+      "output_truncation": 0.0
+    },
+    "latency_seconds": {
+      "measured_records": 75,
+      "median": 1.9532857000012882,
+      "p95": 2.7848297000018647,
+      "p95_method": "nearest_rank_ceil_0.95_n"
+    }
+  },
+  "finetuned": {
+    "denominator": 75,
+    "counts": {
+      "records": 75,
+      "tool_choice_match": 51,
+      "argument_exact_match": 68,
+      "schema_valid": 75,
+      "complete_call_match": 51
+    },
+    "rates": {
+      "tool_choice_accuracy": 0.68,
+      "argument_exact_accuracy": 0.9066666666666666,
+      "schema_valid_rate": 1.0,
+      "complete_call_accuracy": 0.68
+    },
+    "percentages": {
+      "tool_choice_accuracy": 68.0,
+      "argument_exact_accuracy": 90.66666666666666,
+      "schema_valid_rate": 100.0,
+      "complete_call_accuracy": 68.0
+    },
+    "per_tool": {
+      "get_process_tree": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 7,
+          "argument_exact_match": 12,
+          "schema_valid": 15,
+          "complete_call_match": 7
+        },
+        "rates": {
+          "tool_choice_accuracy": 0.4666666666666667,
+          "argument_exact_accuracy": 0.8,
+          "schema_valid_rate": 1.0,
+          "complete_call_accuracy": 0.4666666666666667
+        },
+        "percentages": {
+          "tool_choice_accuracy": 46.666666666666664,
+          "argument_exact_accuracy": 80.0,
+          "schema_valid_rate": 100.0,
+          "complete_call_accuracy": 46.666666666666664
+        }
+      },
+      "get_process_details": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 12,
+          "argument_exact_match": 15,
+          "schema_valid": 15,
+          "complete_call_match": 12
+        },
+        "rates": {
+          "tool_choice_accuracy": 0.8,
+          "argument_exact_accuracy": 1.0,
+          "schema_valid_rate": 1.0,
+          "complete_call_accuracy": 0.8
+        },
+        "percentages": {
+          "tool_choice_accuracy": 80.0,
+          "argument_exact_accuracy": 100.0,
+          "schema_valid_rate": 100.0,
+          "complete_call_accuracy": 80.0
+        }
+      },
+      "get_network_connections": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 9,
+          "argument_exact_match": 14,
+          "schema_valid": 15,
+          "complete_call_match": 9
+        },
+        "rates": {
+          "tool_choice_accuracy": 0.6,
+          "argument_exact_accuracy": 0.9333333333333333,
+          "schema_valid_rate": 1.0,
+          "complete_call_accuracy": 0.6
+        },
+        "percentages": {
+          "tool_choice_accuracy": 60.0,
+          "argument_exact_accuracy": 93.33333333333333,
+          "schema_valid_rate": 100.0,
+          "complete_call_accuracy": 60.0
+        }
+      },
+      "get_windows_events": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 8,
+          "argument_exact_match": 12,
+          "schema_valid": 15,
+          "complete_call_match": 8
+        },
+        "rates": {
+          "tool_choice_accuracy": 0.5333333333333333,
+          "argument_exact_accuracy": 0.8,
+          "schema_valid_rate": 1.0,
+          "complete_call_accuracy": 0.5333333333333333
+        },
+        "percentages": {
+          "tool_choice_accuracy": 53.333333333333336,
+          "argument_exact_accuracy": 80.0,
+          "schema_valid_rate": 100.0,
+          "complete_call_accuracy": 53.333333333333336
+        }
+      },
+      "get_persistence_entries": {
+        "denominator": 15,
+        "counts": {
+          "records": 15,
+          "tool_choice_match": 15,
+          "argument_exact_match": 15,
+          "schema_valid": 15,
+          "complete_call_match": 15
+        },
+        "rates": {
+          "tool_choice_accuracy": 1.0,
+          "argument_exact_accuracy": 1.0,
+          "schema_valid_rate": 1.0,
+          "complete_call_accuracy": 1.0
+        },
+        "percentages": {
+          "tool_choice_accuracy": 100.0,
+          "argument_exact_accuracy": 100.0,
+          "schema_valid_rate": 100.0,
+          "complete_call_accuracy": 100.0
+        }
+      }
+    },
+    "confusion_matrix": {
+      "get_process_tree": {
+        "get_process_tree": 7,
+        "get_process_details": 0,
+        "get_network_connections": 5,
+        "get_windows_events": 2,
+        "get_persistence_entries": 1,
+        "<invalid>": 0
+      },
+      "get_process_details": {
+        "get_process_tree": 0,
+        "get_process_details": 12,
+        "get_network_connections": 3,
+        "get_windows_events": 0,
+        "get_persistence_entries": 0,
+        "<invalid>": 0
+      },
+      "get_network_connections": {
+        "get_process_tree": 4,
+        "get_process_details": 1,
+        "get_network_connections": 9,
+        "get_windows_events": 1,
+        "get_persistence_entries": 0,
+        "<invalid>": 0
+      },
+      "get_windows_events": {
+        "get_process_tree": 0,
+        "get_process_details": 3,
+        "get_network_connections": 0,
+        "get_windows_events": 8,
+        "get_persistence_entries": 4,
+        "<invalid>": 0
+      },
+      "get_persistence_entries": {
+        "get_process_tree": 0,
+        "get_process_details": 0,
+        "get_network_connections": 0,
+        "get_windows_events": 0,
+        "get_persistence_entries": 15,
+        "<invalid>": 0
+      }
+    },
+    "outcome_counts": {
+      "correct": 51,
+      "incorrect_tool": 24,
+      "incorrect_arguments": 0,
+      "malformed_call": 0,
+      "unsupported_tool": 0,
+      "unavailable_tool": 0,
+      "schema_violation": 0,
+      "missing_call": 0,
+      "multiple_calls": 0,
+      "output_truncation": 0
+    },
+    "outcome_percentages": {
+      "correct": 68.0,
+      "incorrect_tool": 32.0,
+      "incorrect_arguments": 0.0,
+      "malformed_call": 0.0,
+      "unsupported_tool": 0.0,
+      "unavailable_tool": 0.0,
+      "schema_violation": 0.0,
+      "missing_call": 0.0,
+      "multiple_calls": 0.0,
+      "output_truncation": 0.0
+    },
+    "latency_seconds": {
+      "measured_records": 75,
+      "median": 0.7270478999998886,
+      "p95": 1.014210400004231,
+      "p95_method": "nearest_rank_ceil_0.95_n"
+    }
+  },
+  "differences_pp": {
+    "tool_choice_accuracy": 65.33333333333334,
+    "argument_exact_accuracy": 82.66666666666667,
+    "schema_valid_rate": 88.0,
+    "complete_call_accuracy": 65.33333333333333
+  },
+  "paired_counts": {
+    "both_correct": 1,
+    "both_wrong": 23,
+    "corrected": 50,
+    "regressed": 1
+  },
+  "net_improvement": 49,
+  "per_tool_differences_pp": {
+    "get_process_tree": {
+      "tool_choice_accuracy": 33.333333333333336,
+      "argument_exact_accuracy": 66.66666666666667,
+      "schema_valid_rate": 86.66666666666667,
+      "complete_call_accuracy": 33.333333333333336
+    },
+    "get_process_details": {
+      "tool_choice_accuracy": 80.0,
+      "argument_exact_accuracy": 93.33333333333333,
+      "schema_valid_rate": 93.33333333333333,
+      "complete_call_accuracy": 80.0
+    },
+    "get_network_connections": {
+      "tool_choice_accuracy": 60.0,
+      "argument_exact_accuracy": 73.33333333333334,
+      "schema_valid_rate": 80.0,
+      "complete_call_accuracy": 60.0
+    },
+    "get_windows_events": {
+      "tool_choice_accuracy": 53.333333333333336,
+      "argument_exact_accuracy": 80.0,
+      "schema_valid_rate": 100.0,
+      "complete_call_accuracy": 53.333333333333336
+    },
+    "get_persistence_entries": {
+      "tool_choice_accuracy": 100.0,
+      "argument_exact_accuracy": 100.0,
+      "schema_valid_rate": 80.0,
+      "complete_call_accuracy": 100.0
+    }
+  },
+  "error_flags": {
+    "baseline": {
+      "wrong_tool": 7,
+      "wrong_arguments": 3,
+      "invalid_function_call": 66,
+      "schema_violation": 0,
+      "malformed": 66,
+      "missing_call": 0,
+      "multiple_calls": 66,
+      "unsupported_tool": 0,
+      "unavailable_tool": 0,
+      "output_truncation": 0
+    },
+    "finetuned": {
+      "wrong_tool": 24,
+      "wrong_arguments": 7,
+      "invalid_function_call": 0,
+      "schema_violation": 0,
+      "malformed": 0,
+      "missing_call": 0,
+      "multiple_calls": 0,
+      "unsupported_tool": 0,
+      "unavailable_tool": 0,
+      "output_truncation": 0
+    }
+  },
+  "latency": {
+    "controlled_comparison": true,
+    "interpretation": "Matched recorded timing and hardware conditions; first-call effects included.",
+    "baseline": {
+      "environment": {
+        "device": "cuda:0",
+        "device_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+        "device_memory_bytes": 17170956288,
+        "dtype": "torch.bfloat16",
+        "cuda_version": "12.8",
+        "python": "3.11.9",
+        "platform": "Windows",
+        "timing": "synchronized generate only; excludes loading, tokenization and parsing; no warmup"
+      },
+      "measured_records": 75,
+      "median": 1.9532857000012882,
+      "p95": 2.7848297000018647,
+      "p95_method": "nearest_rank_ceil_0.95_n"
+    },
+    "finetuned": {
+      "environment": {
+        "device": "cuda:0",
+        "device_name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+        "device_memory_bytes": 17170956288,
+        "dtype": "torch.bfloat16",
+        "cuda_version": "12.8",
+        "python": "3.11.9",
+        "platform": "Windows",
+        "timing": "synchronized generate only; excludes loading, tokenization and parsing; no warmup"
+      },
+      "measured_records": 75,
+      "median": 0.7270478999998886,
+      "p95": 1.014210400004231,
+      "p95_method": "nearest_rank_ceil_0.95_n"
+    }
+  },
+  "uncertainty": {
+    "mcnemar": {
+      "test": "exact two-sided McNemar (binomial p=0.5)",
+      "corrected": 50,
+      "regressed": 1,
+      "discordant": 51,
+      "p_value": 4.618527782440651e-14,
+      "interpretation": "exploratory, not family-adjusted"
+    },
+    "confidence_level": 0.95,
+    "confidence_interval_pp": [
+      45.333333333333336,
+      84.0
+    ],
+    "estimator": "paired family-cluster percentile bootstrap",
+    "seed": 731029,
+    "replicates": 10000,
+    "quantile_definition": "linear interpolation at (replicates - 1) * q",
+    "random_generator": "Python random.Random (MT19937), sorted family IDs",
+    "family_count": 15,
+    "family_clustering_policy": "resample F whole families with replacement; both arms and all five incidents retained",
+    "assumptions_and_limitations": [
+      "Exact McNemar assumes independent discordant incident pairs; related variations violate this assumption. Its p-value is exploratory and is not a family-adjusted significance test.",
+      "The family percentile bootstrap assumes exchangeable independent families and preserves dependence within families. Only 15 families in each validation/test split limit interval precision and coverage.",
+      "A degenerate empirical interval (including zero discordance) does not establish absence of uncertainty in a population.",
+      "Single training-seed exploratory pilot; no evidence of repeatability across training seeds.",
+      "Synthetic policy-derived preferred calls; no independent expert or real-world validation.",
+      "Prior dataset-author review included two frozen-test incidents."
+    ]
+  },
+  "error_analysis": {
+    "baseline": {
+      "wrong_tool": 7,
+      "wrong_arguments": 3,
+      "invalid_function_call": 66,
+      "schema_violation": 0,
+      "malformed": 66,
+      "missing_call": 0,
+      "multiple_calls": 66,
+      "unsupported_tool": 0,
+      "unavailable_tool": 0,
+      "output_truncation": 0,
+      "incorrect_pid": 0,
+      "incorrect_hostname": 0,
+      "missing_arguments": 0,
+      "invalid_argument_types": 0,
+      "unexpected_arguments": 0,
+      "wrong_arguments_with_correct_tool": 0
+    },
+    "finetuned": {
+      "wrong_tool": 24,
+      "wrong_arguments": 7,
+      "invalid_function_call": 0,
+      "schema_violation": 0,
+      "malformed": 0,
+      "missing_call": 0,
+      "multiple_calls": 0,
+      "unsupported_tool": 0,
+      "unavailable_tool": 0,
+      "output_truncation": 0,
+      "incorrect_pid": 0,
+      "incorrect_hostname": 0,
+      "missing_arguments": 0,
+      "invalid_argument_types": 0,
+      "unexpected_arguments": 0,
+      "wrong_arguments_with_correct_tool": 0
+    }
+  },
+  "verification": {
+    "tests": {
+      "discovered": 104,
+      "passed": 102,
+      "skipped": 2,
+      "failures": 0,
+      "native_and_training_integrations_enabled": true,
+      "evidence": "preflight/tests.log"
+    },
+    "sealed_file_hashes": 54,
+    "preflight": "READY",
+    "postflight": "READY",
+    "offline_comparison": "byte-identical",
+    "independent_spec_review": "PASS",
+    "independent_standards_review": "PASS for executed path",
+    "post_test_optimization": false
+  }
+}

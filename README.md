@@ -558,3 +558,9 @@ Fixture verification:
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for changes and data-quality reports.
+
+## Completed final paired pilot (Issue #8)
+
+The frozen original-base versus selected-LoRA evaluation completed on all 75 test incidents. Complete-call accuracy was 2/75 (2.67%) versus 51/75 (68.00%), a +65.33 percentage-point change; the 95% family-clustered interval was +45.33 to +84.00 points. Output validity contributed substantially: 66 baseline responses contained multiple calls, while all adapter responses contained one valid call. This is a single-seed synthetic pilot, not evidence of production readiness.
+
+See the [research report](reports/final-pilot/final_report.md), [aggregate results](reports/final-pilot/aggregate_results.json), and [reproduction requirements](reports/final-pilot/reproducibility.md). Full incidents, preferred calls, raw predictions, model weights and machine-bound artifacts remain private. This later publication does not change the frozen evaluation source or rerun the test.
