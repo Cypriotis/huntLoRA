@@ -4,8 +4,7 @@ import json
 import hashlib
 from pathlib import Path
 
-from jsonschema import Draft202012Validator
-
+from .calls import argument_schema_errors
 from .corpus import build_model_input
 
 
@@ -25,10 +24,7 @@ def build_messages(record: dict, catalog: list[dict], *, target: dict | None = N
                 or not isinstance(target['arguments'], dict)):
             raise ValueError('supervised target must name an available tool with an argument object')
         schema = schemas[target['tool']]
-        errors = list(Draft202012Validator(schema).iter_errors(target['arguments']))
-        invalid_integer = any(schema['properties'].get(k, {}).get('type') == 'integer' and type(v) is not int
-                              for k, v in target['arguments'].items())
-        if errors or invalid_integer:
+        if argument_schema_errors(target['arguments'], schema):
             raise ValueError('supervised target arguments must satisfy the canonical schema without coercion')
         messages.append({'role': 'assistant', 'tool_calls': [{'type': 'function', 'function': {
             'name': target['tool'], 'arguments': deepcopy(target['arguments'])}}]})

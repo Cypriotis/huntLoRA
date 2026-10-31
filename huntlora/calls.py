@@ -115,13 +115,19 @@ def score_prediction(raw_text: str, expected: dict, catalog: list[dict], availab
         result['error'] = 'unavailable_tool'
         return result
     result['tool_choice_match'] = tool == expected['tool']
-    errors = [e.message for e in Draft202012Validator(schemas[tool]).iter_errors(call['arguments'])]
-    for key, value in call['arguments'].items():
-        kind = schemas[tool]['properties'].get(key, {}).get('type')
-        if kind == 'integer' and type(value) is not int:
-            errors.append(f'{key}: expected integer without coercion')
+    errors = argument_schema_errors(call['arguments'], schemas[tool])
     result['schema_errors'] = errors
     result['schema_valid'] = not errors
     result['error'] = 'schema_invalid' if errors else None
     result['complete_call_match'] = result['tool_choice_match'] and result['argument_exact_match'] and result['schema_valid']
     return result
+
+
+def argument_schema_errors(arguments: dict, schema: dict) -> list[str]:
+    """Use the same strict argument policy for targets and predicted calls."""
+    errors = [e.message for e in Draft202012Validator(schema).iter_errors(arguments)]
+    for key, value in arguments.items():
+        kind = schema['properties'].get(key, {}).get('type')
+        if kind == 'integer' and type(value) is not int:
+            errors.append(f'{key}: expected integer without coercion')
+    return errors
