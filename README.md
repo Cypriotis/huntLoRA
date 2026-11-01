@@ -73,8 +73,34 @@ selected using this validation set, so these scores are preliminary and are
 and related examples within scenario families limit what can be concluded.
 The improvement does not establish reliability on real security incidents.
 
-Detailed predictions, model weights, and generated reports remain local and
-are excluded from this repository.
+Full predictions, model weights, and machine-bound experiment artifacts remain
+local and are excluded from this repository. Sanitized aggregate results are
+published in the final pilot report below.
+
+## Final held-out test results
+
+The frozen comparison evaluated both model conditions on the same **75 test
+incidents**, using the validation-selected B epoch-2 adapter.
+
+| Model | Complete calls matching the reference | Complete-call accuracy |
+|---|---:|---:|
+| Original FunctionGemma 270M | 2 / 75 | 2.67% |
+| FunctionGemma 270M + selected LoRA adapter | 51 / 75 | 68.00% |
+| Change | +49 / 75 | +65.33 percentage points |
+
+The 95% family-clustered interval for the change was **+45.33 to +84.00
+percentage points**. Paired outcomes included 50 corrections and one regression.
+Output validity contributed substantially: 66 baseline responses contained
+multiple calls, while every adapter response contained one valid call.
+This single-seed synthetic pilot does not establish production readiness or
+better investigative reasoning.
+
+See the [research report](reports/final-pilot/final_report.md),
+[aggregate results](reports/final-pilot/aggregate_results.json), and
+[reproduction requirements](reports/final-pilot/reproducibility.md).
+Full incidents, preferred calls, raw predictions, model weights, and machine-bound
+artifacts remain private. Publication does not change the frozen evaluation
+source or rerun the test.
 
 ## Dataset and evaluation
 
